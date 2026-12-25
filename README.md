@@ -5,6 +5,8 @@ A small acid groovebox in the browser. One acid line, six drums, one page. Press
 The big blocks are the pattern: red is a note, yellow an accent, black a slide into the next step. Squeeze the lemon and
 three small things change; undo brings them back. Protect the parts you like and it leaves them alone.
 
+Link puts the whole piece in the address. Whoever opens it hears your loop, and keeps their own: undo brings it back.
+
 ## Run it
 
 ```
@@ -29,6 +31,8 @@ Everything works without a mouse.
 | , . | make this drum shorter, longer |
 | P | protect this drum, or the line, from the lemon |
 | 1 2 3 4 | next pattern, on the bar |
+| Shift 1 2 3 4 | copy this pattern to A, B, C, D |
+| C | copy, then choose the letter; Esc to stop |
 | - = | slower, faster |
 | M | squeeze the lemon |
 | Z, Shift Z | undo, redo |
@@ -46,6 +50,6 @@ Everything works without a mouse.
 | `docs/moodboard/` | the first sketch |
 
 `npm test` checks the rules and the sound without a browser. `npm run test:browser` writes a loop with keys only in
-headless Chrome, then plays for ten minutes and counts dropouts. The plan is in [PLAN.md](PLAN.md).
+headless Chrome, then plays for ten minutes and counts dropouts. `swift tools/webkit.swift` opens links in WebKit. The plan is in [PLAN.md](PLAN.md).
 
 Fonts: Tiny5 and DM Mono, SIL Open Font License (texts in `docs/fonts/`).

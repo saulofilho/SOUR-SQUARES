@@ -53,7 +53,7 @@ they are the sequencer.
 | Euclid | spread K hits over N steps, turn them, write them to any drum or to the line |
 | Controls | cutoff, reso, envelope, decay, accent, drive, echo, pump |
 | Squeeze | makes three small changes that keep the loop musical; any part can be protected; undo brings them back |
-| Patterns | A B C D; a switch waits for the bar |
+| Patterns | A B C D; a switch waits for the bar; copy one onto another |
 | Link | the whole piece fits in the URL; no server |
 | Export | WAV of 1 to 8 loops |
 | Playing it | mouse, touch, computer keyboard, gamepad; MIDI clock out where the browser has Web MIDI |
@@ -87,7 +87,7 @@ state + undo + URL          <--  drums, pump, master : same thread, same clock
 | 1 (done) | The instrument: page, state, undo, keyboard, fonts in the repo | a loop can be made without a mouse; 10 minutes with no dropout |
 | 2 (done) | Drum sound: tune the six voices, choke, pump, levels against the line | the user likes the kit by ear |
 | 3 (done) | Euclid and squeeze: lane lengths, protected parts (the kick is, at first), musical rules | 20 squeezes in a row stay musical and all undo |
-| 4 | Patterns and link: A to D, URL format with version number, damaged links handled | a link opens the same on Chrome, Safari and Firefox |
+| 4 (built) | Patterns and link: A to D, copy, URL format with version number, damaged links handled. Checked in Chrome and in WebKit; Firefox still to do | a link opens the same on Chrome, Safari and Firefox |
 | 5 | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
 | 6 | WAV export, gamepad, MIDI clock out | the WAV is identical to the offline render of the test |
 | 7 | Release: 12 starter patterns, README with GIFs, share image, Pages | live |
@@ -105,14 +105,27 @@ It tries a small move and keeps it only if the pattern breaks no more rules than
 A strange pattern made by hand is not repaired: the lemon only promises not to make it stranger. Lane lengths are the
 player's; the lemon never touches them. The rules catch what is plainly wrong. Whether it sounds good is for ears.
 
+## Links
+
+The piece is text after the `#`: version, tempo, scale, pattern, controls, then A to D. About 600 letters.
+
+- **Links in the world must open for ever.** `tools/state.mjs` holds one made by the first release. A new format gets a
+  new version number and keeps reading the old one.
+- Escaped letters, or a full stop or bracket left behind by a chat program, are forgiven. Any other damage: the link is
+  refused whole, because half a piece is worse than none.
+- **A visitor's own piece is safe.** A link opens as one undoable change, and replaces the saved piece only when
+  something in it is changed. That change also clears the address, so a reload cannot bring the old link back.
+
 ## Tests
 
 - `node tools/check.mjs` runs the real worklet without a browser: drums land within 16 samples of their step, lane
   lengths, bar-aligned pattern change, no clipping, no NaN.
 - `node tools/drums.mjs`: each drum alone: level as the ear weighs it, accent, no click when hit again, choke.
-- `node tools/state.mjs`: edits, undo and redo, Euclid rings, 300 runs of 20 squeezes, all 128 ways to protect parts, and 20,000 damaged links.
+- `node tools/state.mjs`: edits, undo and redo, Euclid rings, 300 runs of 20 squeezes, all 128 ways to protect parts, 20,000 damaged
+  links, a link from the first release, every place a link can be cut, and copying.
 - `node tools/browser.mjs [minutes]`: headless Chrome writes a loop with keys only, then plays while keys and window
-  sizes keep changing, and reads Chrome's dropout counter.
+  sizes keep changing, and reads Chrome's dropout counter. It also opens good, cut and newer links.
+- `swift tools/webkit.swift` (macOS): opens links in WebKit, the engine of Safari. It does not play sound.
 
 ## Risks
 

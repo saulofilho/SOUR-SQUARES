@@ -1,5 +1,5 @@
 // SOUR SQUARES page: draws the piece, listens to hands and keys. Rules live in state.js, sound in audio.js.
-import { KNOBS, LANES, SCALES, Store, clamp, clear, euclid, firstPiece, kind, mark, noteName, pack, press, real, setLength, unpack, writeEuclid } from "./state.js";
+import { KNOBS, LANES, SCALES, Store, clamp, clear, copyPattern, euclid, firstPiece, kind, mark, noteName, pack, press, readLink, real, setLength, unpack, writeEuclid } from "./state.js";
 import { PARTS, squeeze, tell } from "./lemon.js";
 import { Sound } from "./audio.js";
 import { drawLemon, drawWave } from "./pictures.js";
@@ -10,16 +10,23 @@ const put = (key, v) => { try { localStorage.setItem(key, v); } catch { /* priva
 const say = t => { $("say").textContent = t; };
 
 /* ---------- what there is ---------- */
-const hash = decodeURI(location.hash.slice(1)), linked = hash && unpack(hash), was = linked || unpack(saved(SAVED) ?? "");
-const store = new Store(was ? was.piece : firstPiece());
-let cur = was ? was.cur : 0, queued = null, rnd = (Date.now() ^ 0x5bd1e995) >>> 0;
+const link = location.hash.length > 1 ? readLink(location.hash) : null, mine = unpack(saved(SAVED) ?? "");
+const store = new Store(mine?.piece ?? (link?.piece ? structuredClone(link.piece) : firstPiece()));
+const open = l => store.edit("opening the link", p => Object.assign(p, structuredClone(l.piece)));  // an edit like any other: undo brings back what was here
+if (link?.piece) open(link);
+let visiting = link?.piece ? pack(link.piece, 0) : null;  // a linked piece nobody has changed yet: it must not replace the saved one
+let cur = (link?.piece ? link : mine)?.cur ?? 0, copying = null, queued = null, rnd = (Date.now() ^ 0x5bd1e995) >>> 0;
 const mute = LANES.map(() => false), sound = new Sound();
 const kept = /^[01]{7}$/.test(saved(KEPT)) ? [...saved(KEPT)].map(c => c === "1") : PARTS.map(n => n === "kick");  // safe from the lemon
 const now = () => store.piece.pats[cur];
 const random = () => (rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0)/4294967296;
 let saving;
 const saveNow = () => { if (saving){ clearTimeout(saving); saving = null; put(SAVED, pack(store.piece, cur)); } };
-function save(){ clearTimeout(saving); saving = setTimeout(saveNow, 300); }
+function save(){
+  if (visiting !== null && pack(store.piece, 0) === visiting) return;
+  visiting = null; if (location.hash) history.replaceState(null, "", location.pathname + location.search);  // the address no longer tells the truth
+  clearTimeout(saving); saving = setTimeout(saveNow, 300);
+}
 addEventListener("pagehide", saveNow); document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });  // leaving at once loses nothing
 store.onchange = () => { sound.sync(store.piece, queued == null ? [cur] : [cur, queued]); draw(); save(); };
 const edit = (label, change, tag) => store.edit(label, change, tag);
@@ -39,11 +46,25 @@ async function toggle(){
 }
 sound.onerror = () => { sound.playing = false; sound.starting = null; sound.node = null; light(null); $("play").textContent = "Play"; $("play").setAttribute("aria-pressed", false); say("The sound broke. Press play to start it again."); };
 sound.onswitch = i => { cur = i; queued = null; draw(); save(); };
+const ABCD = "ABCD";
 function slot(i){
+  if (copying !== null){ copyTo(i); return; }
   if (!sound.playing){ cur = i; queued = null; if (sound.node) sound.queue(store.piece, i); say(`Pattern ${"ABCD"[i]}.`); }
   else if (i === cur){ if (queued == null) return; queued = null; sound.unqueue(); say(`Staying on ${"ABCD"[i]}.`); }
   else { queued = i; sound.queue(store.piece, i); say(`Pattern ${"ABCD"[i]} on the next bar.`); }
   draw(); save();
+}
+// Copy: press Copy, then the letter that should receive the pattern. What you hear does not change.
+function copy(){
+  if (copying !== null){ stopCopying(); say("Nothing copied."); return; }
+  copying = cur; draw(); say(`Copy ${ABCD[cur]} to which letter?`);
+}
+function stopCopying(){ copying = null; draw(); }
+function copyTo(to, from = copying){
+  copying = null;
+  if (from === to){ draw(); say("Nothing copied."); return; }
+  const done = edit(`copy ${ABCD[from]} to ${ABCD[to]}`, p => copyPattern(p, from, to)); draw();
+  say(done ? `${ABCD[from]} copied to ${ABCD[to]}. Undo brings the old ${ABCD[to]} back.` : `${ABCD[to]} is already the same as ${ABCD[from]}.`);
 }
 const undo = () => { const l = store.undo(); say(l ? `Undone: ${l}.` : "Nothing to undo."); };
 const redo = () => { const l = store.redo(); say(l ? `Again: ${l}.` : "Nothing to redo."); };
@@ -153,7 +174,9 @@ function draw(){
     b.setAttribute("aria-label", `${LANES[k]}, step ${x+1}${inside ? ["", ", hit", ", accent"][v] : ", outside the lane, press to reach here"}`);
   }));
   muteBtns.forEach((b, k) => b.setAttribute("aria-pressed", mute[k])); keptBtns.forEach((b, i) => b.setAttribute("aria-pressed", kept[i])); lengths.forEach((s, k) => s.value = p.len[k]);
-  all(".slot").forEach((b, i) => { b.setAttribute("aria-pressed", i === cur); b.classList.toggle("queued", i === queued); b.setAttribute("aria-label", `Pattern ${"ABCD"[i]}${i === queued ? ", next" : ""}`); });
+  all(".slot").forEach((b, i) => { b.setAttribute("aria-pressed", i === cur); b.classList.toggle("queued", i === queued); b.classList.toggle("target", copying !== null && i !== copying);
+    b.setAttribute("aria-label", copying !== null && i !== copying ? `Copy ${ABCD[copying]} to ${ABCD[i]}` : `Pattern ${ABCD[i]}${i === queued ? ", next" : ""}`); });
+  $("copy").setAttribute("aria-pressed", copying !== null);
   knobs.forEach(show => show());
   $("undo").disabled = !store.past.length; $("scale").value = piece.scale;
   if (document.activeElement !== $("bpm")) $("bpm").value = piece.bpm;
@@ -178,13 +201,14 @@ function frame(){
 }
 
 /* ---------- buttons and keys ---------- */
-$("play").onclick = toggle; $("undo").onclick = undo; $("lemon").onclick = squeezeIt;
+$("play").onclick = toggle; $("undo").onclick = undo; $("copy").onclick = copy; $("lemon").onclick = squeezeIt;
 $("bpm").onchange = () => tempo(+$("bpm").value);
 $("scale").onchange = () => { edit("scale", p => p.scale = +$("scale").value); say(`Scale: ${$("scale").selectedOptions[0].text}.`); };
 all(".slot").forEach((b, i) => b.onclick = () => slot(i));
 all("[data-h]").forEach(b => b.onclick = () => half(+b.dataset.h));
 $("link").onclick = async () => {
   history.replaceState(null, "", "#" + pack(store.piece, cur));
+  if (visiting === null) saveNow();
   try { await navigator.clipboard.writeText(location.href); say("Link copied. The whole piece is in it."); } catch { say("The link is in the address bar. Copy it from there."); }
 };
 // Keys that belong to the square under the focus.
@@ -213,7 +237,7 @@ function squareKey(key, t){
 }
 const ANYWHERE = {
   " ": toggle, m: squeezeIt, z: undo, Z: redo, "1": () => slot(0), "2": () => slot(1), "3": () => slot(2), "4": () => slot(3),
-  l: home.line, d: home.drums, k: () => $("k-cut").focus(), e: () => $("ek").focus(),
+  c: copy, escape: () => { if (copying !== null) copy(); }, l: home.line, d: home.drums, k: () => $("k-cut").focus(), e: () => $("ek").focus(),
   "-": () => tempo(store.piece.bpm - 1, "tempo key"), "=": () => tempo(store.piece.bpm + 1, "tempo key"), "+": () => tempo(store.piece.bpm + 1, "tempo key")};
 const REPEATS = new Set(["-", "=", "+"]);
 document.addEventListener("keydown", e => {
@@ -224,11 +248,20 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.repeat){ e.preventDefault(); return; }
   if (t.dataset?.grid && (low.startsWith("arrow") || !e.repeat) && squareKey(low, t)){ e.preventDefault(); return; }
   if (low.startsWith("arrow") && t === document.body && !e.repeat){ e.preventDefault(); home.line(); return; }
+  const digit = /^Digit([1-4])$/.exec(e.code);
+  if (digit && e.shiftKey){ e.preventDefault(); if (!e.repeat) copyTo(digit[1] - 1, cur); return; }  // by place: Shift 1 is not "!" everywhere
   const act = ANYWHERE[e.shiftKey && low === "z" ? "Z" : low];
   if (act){ e.preventDefault(); if (!e.repeat || REPEATS.has(low)) act(); }
 });
 document.addEventListener("keyup", e => { if (e.key === " " && e.target.matches("button")) e.preventDefault(); });  // Space plays, Enter presses
 
-if (hash && !linked) say("That link is damaged. Here is your last piece instead.");
+const REFUSED = {damaged: "That link is damaged, maybe cut short. Nothing was changed.", newer: "That link needs a newer Sour Squares. Reload the page and try again."};
+if (link) say(link.error ? REFUSED[link.error] : store.past.length ? "Opened from a link. Undo brings your own piece back." : "Opened from a link. Press play.");
+addEventListener("hashchange", () => {  // a link pasted over this page
+  if (location.hash.length < 2) return;
+  const l = readLink(location.hash); if (l.error){ say(REFUSED[l.error]); return; }
+  saveNow(); visiting = pack(l.piece, 0); copying = null;
+  const changed = open(l); slot(l.cur); draw(); say(changed ? "Opened the link. Undo brings the last piece back." : "That is the piece already here.");
+});
 drawLemon($("lemon"), false); ring(); draw(); requestAnimationFrame(frame);
 window.sour = {store, sound, get cur(){ return cur; }, pack: () => pack(store.piece, cur)};  // for the tests

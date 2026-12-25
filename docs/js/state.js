@@ -14,7 +14,7 @@ export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /* A pattern as text. Line: "." rest or 0-7, and its marks "." "a"ccent "s"lide "b"oth. Drums: "." "x" hit "X" accent. */
 export const pattern = (notes, marks, rows, len = LANES.map(() => 16)) => ({
-  line: [...notes].map((c, i) => ({g: c === "." ? 0 : 1, d: c === "." ? 0 : +c, a: "ab".includes(marks[i]) ? 1 : 0, s: "sb".includes(marks[i]) ? 1 : 0})),
+  line: [...notes].map((c, i) => c === "." ? {g:0, d:0, a:0, s:0} : {g:1, d:+c, a: "ab".includes(marks[i]) ? 1 : 0, s: "sb".includes(marks[i]) ? 1 : 0}),  // a rest has no marks
   drums: rows.map(r => [...r].map(c => ".xX".indexOf(c))), len: [...len]});
 export const firstPiece = () => ({
   bpm: 134, scale: 0,
@@ -45,6 +45,8 @@ export function writeEuclid(p, target, hits){
 }
 // Shorter or longer; steps outside the lane keep what they had, so a lane can grow back.
 export const setLength = (p, k, n) => { p.len[k] = clamp(Math.round(n), 2, 16); };
+
+export const copyPattern = (piece, from, to) => { piece.pats[to] = structuredClone(piece.pats[from]); };
 
 /* ---------- history ---------- */
 // The piece is about 5 KB, so a step back is simply the whole piece from before.
@@ -85,4 +87,10 @@ export function unpack(text){  // {piece, cur}, or null if anything at all is od
     pats.push(pattern(n, m, d.map(l => l.slice(0, 16)), d.map(l => parseInt(l[16], 17))));
   }
   return {piece: {bpm:+bpm, scale:+scale, k: Object.fromEntries(KNOBS.map((q, i) => [q[0], ks[i]/100])), pats}, cur:+cur};
+}
+// What an address brings: {piece, cur}, or {error: "damaged" | "newer"}. Chat programs escape a link or leave a full
+// stop or a bracket at its end; that is forgiven. Anything else wrong with it, and nothing of it is used.
+export function readLink(hash){
+  let t = hash.replace(/^#/, ""); try { t = decodeURIComponent(t); } catch { /* a stray %: read it as it is */ }
+  return unpack(t.trim().replace(/[^2-9a-g]+$/, "")) ?? {error: +/^(\d{1,3})_/.exec(t)?.[1] > 1 ? "newer" : "damaged"};
 }
