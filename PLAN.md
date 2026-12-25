@@ -1,0 +1,116 @@
+# SOUR SQUARES: plan
+
+A small acid groovebox in the browser. One acid line, six drums, one page. Open it, press play, change a square.
+
+*Sour is acid, squares are the steps (and one of the two waves).*
+
+- **Platform:** any current browser, desktop and phone. Nothing to install, no account, no server.
+- **Language:** interface, code and docs in English.
+- **Preview:** `launch.json` "sour-squares", port **9513**, serves `docs/`. Mood board in `docs/moodboard/`; it plays.
+- **Starting point:** a 20-second teaser of an acid app for a retro handheld by Ducking Rhythm. We take the *kind of
+  instrument* (acid line, drums, Euclid, mutate) and nothing else: no name, screen, drawing, sound or code of theirs.
+
+## Why another one
+
+| | what it is | how big |
+|---|---|---|
+| ACID ENGINEER | one synth to study, every knob explained | 95 parameters |
+| SYSTEM BREAKER | a complete studio, desktop only | 16 tracks, song, export |
+| **SOUR SQUARES** | a toy that makes a good loop in a minute, and sends it as a link | 1 line, 6 drums, 8 controls |
+
+The rule for every new idea: if it needs a second page or a menu, it belongs in SYSTEM BREAKER.
+
+## The look: the page is the pattern
+
+The user likes the mood of pb.toysandpanic.com: pale ground, giant blocks on a grid, very few flat colours, pixel
+headlines, mono text, dry short sentences. We keep that spirit and give the blocks a job. There they decorate; here
+they are the sequencer.
+
+- **One grid of 16 columns, edge to edge.** Every part of the page sits on it: line, drums, controls, notes.
+- **Colour always means something.**
+
+| colour | hex | in the line | in the drums |
+|---|---|---|---|
+| ground | `#ECEBEF` | empty | |
+| red | `#E8321E` | a note | the hit that is sounding |
+| yellow | `#E6FF2A` | accent | accent |
+| black | `#000000` | slide into the next step | the panel |
+| yellow and black | | accent and slide | |
+
+  In the controls, red is the amount; only the Accent control is yellow.
+- **Type:** Tiny5 for headlines and numbers, DM Mono for everything else (both OFL; in `docs/fonts/`).
+- **The lemon** is the only character. It is also a button: squeeze it and the pattern changes. It winces on accents.
+- **The wave in the square:** the sounding note shows its real waveform in fat pixels.
+- **Not allowed:** gradients, shadows, glow, icons without words, a second character, a drawing of a handheld,
+  blue with orange (that pair is theirs).
+
+## Version 1.0
+
+| part | what it does |
+|---|---|
+| Line | 16 steps, 8 notes of a scale, accent, slide; 3 scales |
+| Drums | kick, snare, clap, closed hat, open hat, tom; hit or accent; mute; each lane 2 to 16 steps long |
+| Euclid | spread K hits over N steps, turn them, write them to any drum or to the line |
+| Controls | cutoff, reso, envelope, decay, accent, drive, echo, pump |
+| Squeeze | changes about three things in the pattern; undo brings them back |
+| Patterns | A B C D; a switch waits for the bar |
+| Link | the whole piece fits in the URL; no server |
+| Export | WAV of 1 to 8 loops |
+| Playing it | mouse, touch, computer keyboard, gamepad; MIDI clock out where the browser has Web MIDI |
+
+Not in 1.0: song mode, samples, more synths, recording, accounts, themes.
+
+## Architecture
+
+```
+main thread                      AudioWorklet
+page (buttons, one canvas)  -->  acid-engineer.wasm : line, slide, filter, echo
+state + undo + URL          <--  drums, pump, master : same thread, same clock
+```
+
+1. **The acid is the ACID ENGINEER core, unchanged.** We use its existing `.wasm`. The original project
+   stays untouched; we copy the built file and note its commit (68a96fe).
+2. **Drums run beside it in the worklet.** The core says how many steps have started, not when inside a block. So we
+   render in slices of 16 samples and look after each one: a drum is at most 16 samples (0.33 ms at 48 kHz) from its
+   step. No change to the core.
+3. **The core keeps the time.** Swing and tempo live there; drums only follow. The page can freeze and the beat holds.
+4. **Pattern changes happen while step 16 sounds**, so the next bar starts complete. Every edit carries the letter of
+   its pattern, so one that crosses a switch cannot land on the wrong one.
+5. **The WAV comes from the same code** run offline, so the file is what was heard.
+6. **No framework, no build step** for the page. GitHub Pages from `/docs`.
+
+## Phases
+
+| phase | what | done when |
+|---|---|---|
+| 0 (done) | Plan and playable mood board | the user picks name and look |
+| 1 | The instrument: page, state, undo, keyboard, fonts in the repo | a loop can be made without a mouse; 10 minutes with no dropout |
+| 2 | Drum sound: tune the six voices, choke, pump, levels against the line | the user likes the kit by ear |
+| 3 | Euclid and squeeze: lane lengths, seeds, "keep the kick" lock | 20 squeezes in a row stay musical and all undo |
+| 4 | Patterns and link: A to D, URL format with version number, damaged links handled | a link opens the same on Chrome, Safari and Firefox |
+| 5 | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
+| 6 | WAV export, gamepad, MIDI clock out | the WAV is identical to the offline render of the test |
+| 7 | Release: 12 starter patterns, README with GIFs, share image, Pages | live |
+
+Phases 2, 3 and 4 do not depend on each other. Phase 5 can start once phase 1 is done.
+
+## Tests
+
+- `node tools/check.mjs` runs the real worklet without a browser: drums land within 16 samples of their step, lane
+  lengths, bar-aligned pattern change, no clipping, no NaN.
+- `node tools/state.mjs`: edits, undo and redo, Euclid rings, and 20,000 damaged links.
+- `node tools/browser.mjs [minutes]`: headless Chrome writes a loop with keys only, then plays while keys and window
+  sizes keep changing, and reads Chrome's dropout counter.
+
+## Risks
+
+- **It overlaps with SYSTEM BREAKER.** The one-page rule above is the defence.
+- **Safari and phones** start audio only after a tap and may stop it in the background. Phase 5 is a real test on
+  devices, not an emulation.
+- **Cheap phones:** the line takes about 0.5 % of a core on an M2 Pro (native). Phones are not measured yet.
+- **Too close to the reference.** Different colours, character, layout and purpose for the blocks; checked again
+  before release.
+
+## Decided
+
+2026-12-25, by the user: the name SOUR SQUARES, red with yellow and black, and the lemon stays.

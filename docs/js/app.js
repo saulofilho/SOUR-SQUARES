@@ -1,0 +1,206 @@
+// SOUR SQUARES page: draws the piece, listens to hands and keys. Rules live in state.js, sound in audio.js.
+import { KNOBS, LANES, SCALES, Store, clamp, clear, euclid, firstPiece, kind, mark, noteName, pack, press, real, squeeze, unpack, writeEuclid } from "./state.js";
+import { Sound } from "./audio.js";
+import { drawLemon, drawWave } from "./pictures.js";
+const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
+const SAVED = "sour-squares";
+const saved = () => { try { return localStorage.getItem(SAVED); } catch { return null; } };
+const say = t => { $("say").textContent = t; };
+
+/* ---------- what there is ---------- */
+const hash = decodeURI(location.hash.slice(1)), linked = hash && unpack(hash), was = linked || unpack(saved() ?? "");
+const store = new Store(was ? was.piece : firstPiece());
+let cur = was ? was.cur : 0, queued = null, rnd = (Date.now() ^ 0x5bd1e995) >>> 0;
+const mute = LANES.map(() => false), sound = new Sound();
+const now = () => store.piece.pats[cur];
+const random = () => (rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0)/4294967296;
+let saving;
+function save(){ clearTimeout(saving); saving = setTimeout(() => { try { localStorage.setItem(SAVED, pack(store.piece, cur)); } catch { /* private window: play on */ } }, 300); }
+store.onchange = () => { sound.sync(store.piece, queued == null ? [cur] : [cur, queued]); draw(); save(); };
+const edit = (label, change, tag) => store.edit(label, change, tag);
+const editNow = (label, change, tag) => { const i = cur; return edit(`${label}, pattern ${"ABCD"[i]}`, p => change(p.pats[i]), tag); };
+
+/* ---------- playing ---------- */
+let toggling = false;
+async function toggle(){
+  if (toggling) return; toggling = true;
+  try {
+    if (sound.playing) sound.stop();
+    else { if (!sound.node) say("Starting the sound."); await sound.ready(store.piece, cur, mute); sound.play(); say("Playing."); }
+  } catch (e){ say(`No sound: ${e.message}. Press play to try again.`); }
+  toggling = false;
+  if (!sound.playing){ if (sound.node) say("Stopped."); light(null); }
+  $("play").textContent = sound.playing ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", sound.playing);
+}
+sound.onerror = () => { sound.playing = false; sound.starting = null; sound.node = null; light(null); $("play").textContent = "Play"; $("play").setAttribute("aria-pressed", false); say("The sound broke. Press play to start it again."); };
+sound.onswitch = i => { cur = i; queued = null; draw(); save(); };
+function slot(i){
+  if (!sound.playing){ cur = i; queued = null; if (sound.node) sound.queue(store.piece, i); say(`Pattern ${"ABCD"[i]}.`); }
+  else if (i === cur){ if (queued == null) return; queued = null; sound.unqueue(); say(`Staying on ${"ABCD"[i]}.`); }
+  else { queued = i; sound.queue(store.piece, i); say(`Pattern ${"ABCD"[i]} on the next bar.`); }
+  draw(); save();
+}
+const undo = () => { const l = store.undo(); say(l ? `Undone: ${l}.` : "Nothing to undo."); };
+const redo = () => { const l = store.redo(); say(l ? `Again: ${l}.` : "Nothing to redo."); };
+function squeezeIt(){ let done; editNow("squeeze", p => done = squeeze(p, random)); wince(420); say(`Squeezed: ${done.join(", ") || "nothing, this time"}.`); }
+function tempo(v, tag){ v = clamp(Math.round(v) || store.piece.bpm, 60, 180); edit("tempo", p => p.bpm = v, tag); $("bpm").value = v; say(`${v} bpm.`); }
+function toggleMute(k){ mute[k] = !mute[k]; if (sound.node) sound.mute(mute); draw(); say(`${LANES[k]} ${mute[k] ? "muted" : "back"}.`); }
+
+/* ---------- the squares ---------- */
+const lineBtns = Array.from({length:16}, () => []), drumBtns = LANES.map(() => []);
+function grid(host, rows, name, make){
+  for (let y = 0; y < rows; y++) for (let x = 0; x < 16; x++){
+    const b = document.createElement("button"); b.className = x < 8 ? "h0" : "h1"; b.tabIndex = x || y ? -1 : 0;
+    Object.assign(b.dataset, {grid: name, x, y}); make(b, x, y); host.append(b);
+  }
+  host.addEventListener("focusin", e => { host.querySelectorAll('[tabindex="0"]').forEach(b => b.tabIndex = -1); e.target.tabIndex = 0; });
+}
+const drumStep = (k, x) => {
+  const len = now().len[k];
+  if (x >= len){ say(`This ${LANES[k]} lane is ${len} steps long.`); return; }
+  editNow(LANES[k], p => p.drums[k][x] = (p.drums[k][x] + 1) % 3); sayDrum(k, x);
+};
+const sayDrum = (k, x) => say(`${LANES[k]} ${x+1}: ${["off", "hit", "accent"][now().drums[k][x]]}.`);
+const sayStep = x => { const s = now().line[x]; say(s.g ? `Step ${x+1}: ${noteName(store.piece.scale, s.d)}, ${kind(s)}.` : `Step ${x+1}: off.`); };
+grid($("line"), 8, "line", (b, x, y) => { const d = 7 - y; lineBtns[x][d] = b; b.onclick = () => { editNow(`step ${x+1}`, p => press(p.line[x], d)); sayStep(x); }; });
+grid($("drums"), LANES.length, "drums", (b, x, y) => { drumBtns[y][x] = b; b.append(document.createElement("b")); if (!x) b.firstChild.textContent = LANES[y]; b.onclick = () => drumStep(y, x); });
+const muteBtns = LANES.map((n, k) => { const b = document.createElement("button"); b.textContent = n; b.setAttribute("aria-label", `Mute ${n}`); b.onclick = () => toggleMute(k); $("mutes").append(b); return b; });
+
+const half = h => { document.body.dataset.half = h; all("[data-h]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.h === h)); };
+function goTo(name, x, y){ half(x < 8 ? 0 : 1); document.querySelector(`[data-grid="${name}"][data-x="${x}"][data-y="${y}"]`).focus(); }
+const home = {line: () => goTo("line", 0, 7 - (now().line[0].g ? now().line[0].d : 0)), drums: () => goTo("drums", 0, 0)};
+
+/* ---------- controls ---------- */
+const knobs = KNOBS.map(k => {
+  const [id, label, , , , , unit] = k, el = document.createElement("label"), inp = document.createElement("input");
+  el.innerHTML = '<span class="fill"></span><span class="tag"></span><span class="val px"></span>';
+  el.querySelector(".tag").textContent = label;
+  Object.assign(inp, {type:"range", min:0, max:100, step:1, id:"k-" + id}); inp.setAttribute("aria-label", label); el.append(inp); $("knobs").append(el);
+  const text = () => { const u = store.piece.k[id], v = real(k, u); return unit === "s" ? v.toFixed(2) + " s" : unit ? Math.round(v) + " " + unit : String(Math.round(u*100)); };
+  const set = (v, tag = id) => { v = Math.round(clamp(v, 0, 1)*100)/100; edit(label.toLowerCase(), p => p.k[id] = v, tag); say(`${label}: ${text()}.`); };
+  inp.oninput = () => set(inp.value/100);
+  // Mouse: drag up or right. Touch: drag sideways, because up and down must still scroll the page.
+  let from = null, drag = 0;
+  inp.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); inp.focus({focusVisible:false}); from = [e.clientX - e.clientY, store.piece.k[id]]; drag++; inp.setPointerCapture(e.pointerId); });
+  inp.addEventListener("pointermove", e => { if (from) set(from[1] + (e.clientX - e.clientY - from[0])/200, `${id} drag ${drag}`); });
+  inp.addEventListener("pointerup", () => from = null);
+  inp.addEventListener("pointercancel", () => { if (from) set(from[1], `${id} drag ${drag}`); from = null; });  // it was a scroll
+  return () => {
+    const u = store.piece.k[id], t = text();
+    el.querySelector(".fill").style.height = Math.round(u*16)/16*100 + "%";  // moves in sixteenths, like everything here
+    el.querySelector(".val").textContent = t; inp.value = Math.round(u*100); inp.setAttribute("aria-valuetext", t);
+  };
+});
+
+/* ---------- the ring ---------- */
+function ring(){
+  const n = +$("en").value; $("ek").max = n; $("er").max = n - 1;
+  const k = +$("ek").value, e = euclid(k, n, +$("er").value), size = Math.min(54, 790/n);
+  $("eko").textContent = k; $("eno").textContent = n; $("ero").textContent = $("er").value;
+  $("ring").innerHTML = e.map((h, i) => {
+    const a = i/n*2*Math.PI - Math.PI/2, x = 240 + 175*Math.cos(a) - size/2, y = 240 + 175*Math.sin(a) - size/2;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size}" height="${size}" fill="${h ? (i ? "#E8321E" : "#E6FF2A") : "none"}" stroke="${h ? "none" : "#fff"}" stroke-width="3"/>`;
+  }).join("") + `<text x="240" y="262" text-anchor="middle" fill="#fff" font-family="Tiny5,monospace" font-size="72">${k} in ${n}</text>`;
+  $("ring").setAttribute("aria-label", `${k} hits in ${n} steps`);
+  return e;
+}
+function writeRing(){
+  const e = ring(), t = $("et").value, name = t === "line" ? "line" : LANES[t];
+  editNow(`ring on the ${name}`, p => writeEuclid(p, t === "line" ? t : +t, e), "ring " + t);
+  say(`${$("ek").value} hits in ${e.length} steps, on the ${name}.`);
+}
+for (const i of ["ek", "en", "er"]) $(i).oninput = writeRing;
+$("et").onchange = writeRing;
+
+/* ---------- drawing ---------- */
+function draw(){
+  const {piece} = store, p = now();
+  lineBtns.forEach((c, x) => c.forEach((b, d) => {
+    const s = p.line[x], on = !!s.g && s.d === d;
+    b.classList.toggle("on", on); b.classList.toggle("acc", on && !!s.a); b.classList.toggle("sl", on && !!s.s);
+    b.setAttribute("aria-label", `Step ${x+1}, ${noteName(piece.scale, d)}${on ? ", " + kind(s) : ""}`);
+  }));
+  drumBtns.forEach((l, k) => l.forEach((b, x) => {
+    const v = p.drums[k][x], inside = x < p.len[k];
+    b.classList.toggle("on", inside && v > 0); b.classList.toggle("acc", inside && v === 2 && !mute[k]); b.classList.toggle("out", !inside);
+    b.classList.toggle("muted", mute[k]); b.classList.toggle("q", x % 4 !== 0);
+    b.setAttribute("aria-label", `${LANES[k]}, step ${x+1}${inside ? ["", ", hit", ", accent"][v] : ", outside the lane"}`);
+  }));
+  muteBtns.forEach((b, k) => b.setAttribute("aria-pressed", mute[k]));
+  all(".slot").forEach((b, i) => { b.setAttribute("aria-pressed", i === cur); b.classList.toggle("queued", i === queued); b.setAttribute("aria-label", `Pattern ${"ABCD"[i]}${i === queued ? ", next" : ""}`); });
+  knobs.forEach(show => show());
+  $("undo").disabled = !store.past.length; $("scale").value = piece.scale;
+  if (document.activeElement !== $("bpm")) $("bpm").value = piece.bpm;
+}
+let col = -1, lit = [], winceEnd = 0, sour = false;
+function wince(ms){ winceEnd = performance.now() + ms; }
+function light(e){
+  if (col >= 0) lineBtns[col].forEach(b => b.classList.remove("now"));
+  lit.forEach(b => b.classList.remove("hit")); lit = []; col = e ? e.i : -1;
+  if (!e) return;
+  lineBtns[col].forEach(b => b.classList.add("now"));
+  const p = now(), s = p.line[col];
+  LANES.forEach((_, k) => { const at = e.n % p.len[k]; if (p.drums[k][at] && !mute[k]){ lit.push(drumBtns[k][at]); drumBtns[k][at].classList.add("hit"); } });
+  if (s.g && s.a) wince(170);
+}
+function frame(){
+  if (sound.playing){ const e = sound.due(); if (e) light(e); }
+  const s = col >= 0 ? now().line[col] : null, b = s?.g ? lineBtns[col][s.d] : null;
+  drawWave($("wave"), b, s, sound.scope, sound.ctx?.sampleRate, s && SCALES[store.piece.scale][s.d]);
+  const want = performance.now() < winceEnd; if (want !== sour) drawLemon($("lemon"), sour = want);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- buttons and keys ---------- */
+$("play").onclick = toggle; $("undo").onclick = undo; $("lemon").onclick = squeezeIt;
+$("bpm").onchange = () => tempo(+$("bpm").value);
+$("scale").onchange = () => { edit("scale", p => p.scale = +$("scale").value); say(`Scale: ${$("scale").selectedOptions[0].text}.`); };
+all(".slot").forEach((b, i) => b.onclick = () => slot(i));
+all("[data-h]").forEach(b => b.onclick = () => half(+b.dataset.h));
+$("link").onclick = async () => {
+  history.replaceState(null, "", "#" + pack(store.piece, cur));
+  try { await navigator.clipboard.writeText(location.href); say("Link copied. The whole piece is in it."); } catch { say("The link is in the address bar. Copy it from there."); }
+};
+// Keys that belong to the square under the focus.
+function squareKey(key, t){
+  const g = t.dataset.grid, x = +t.dataset.x, y = +t.dataset.y, rows = g === "line" ? 8 : LANES.length;
+  switch (key){
+    case "arrowleft": goTo(g, (x + 15) % 16, y); return true;
+    case "arrowright": goTo(g, (x + 1) % 16, y); return true;
+    case "arrowup": if (y) goTo(g, x, y - 1); else if (g === "drums") goTo("line", x, 7); return true;
+    case "arrowdown": if (y < rows - 1) goTo(g, x, y + 1); else if (g === "line") goTo("drums", x, 0); return true;
+    case "home": goTo(g, 0, y); return true;
+    case "end": goTo(g, 15, y); return true;
+    case "delete": case "backspace":
+      if (g === "line"){ editNow(`step ${x+1}`, p => { if (p.line[x].g) clear(p.line[x]); }); sayStep(x); }
+      else { editNow(LANES[y], p => p.drums[y][x] = 0); sayDrum(y, x); }
+      return true;
+    case "a": case "s":
+      if (g === "line"){ editNow(`step ${x+1}`, p => mark(p.line[x], 7 - y, key)); sayStep(x); }
+      else if (key === "a" && x < now().len[y]){ editNow(LANES[y], p => p.drums[y][x] = p.drums[y][x] === 2 ? 1 : 2); sayDrum(y, x); }
+      return true;
+    case "x": if (g === "drums") toggleMute(y); return true;
+  }
+  return false;
+}
+const ANYWHERE = {
+  " ": toggle, m: squeezeIt, z: undo, Z: redo, "1": () => slot(0), "2": () => slot(1), "3": () => slot(2), "4": () => slot(3),
+  l: home.line, d: home.drums, k: () => $("k-cut").focus(), e: () => $("ek").focus(),
+  "-": () => tempo(store.piece.bpm - 1, "tempo key"), "=": () => tempo(store.piece.bpm + 1, "tempo key"), "+": () => tempo(store.piece.bpm + 1, "tempo key")};
+const REPEATS = new Set(["-", "=", "+"]);
+document.addEventListener("keydown", e => {
+  const t = e.target, low = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && low === "z" && !t.matches("input[type=number]")){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || t.matches("select")) return;
+  if (t.matches("input[type=number]")){ if (e.key === "Enter" || e.key === "Escape") t.blur(); return; }
+  if (e.key === "Enter" && e.repeat){ e.preventDefault(); return; }
+  if (t.dataset?.grid && (low.startsWith("arrow") || !e.repeat) && squareKey(low, t)){ e.preventDefault(); return; }
+  if (low.startsWith("arrow") && t === document.body && !e.repeat){ e.preventDefault(); home.line(); return; }
+  const act = ANYWHERE[e.shiftKey && low === "z" ? "Z" : low];
+  if (act){ e.preventDefault(); if (!e.repeat || REPEATS.has(low)) act(); }
+});
+document.addEventListener("keyup", e => { if (e.key === " " && e.target.matches("button")) e.preventDefault(); });  // Space plays, Enter presses
+
+if (hash && !linked) say("That link is damaged. Here is your last piece instead.");
+drawLemon($("lemon"), false); ring(); draw(); requestAnimationFrame(frame);
+window.sour = {store, sound, get cur(){ return cur; }, pack: () => pack(store.piece, cur)};  // for the tests

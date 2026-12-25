@@ -1,0 +1,48 @@
+# SOUR SQUARES
+
+A small acid groovebox in the browser. One acid line, six drums, one page. Press play, change a square.
+
+The big blocks are the pattern: red is a note, yellow an accent, black a slide into the next step. Squeeze the lemon and
+about three things change; undo brings them back.
+
+## Run it
+
+```
+python3 -m http.server 9513 --directory docs
+```
+
+Then open <http://localhost:9513>. There is no build step.
+
+## Keys
+
+Everything works without a mouse.
+
+| key | does |
+|---|---|
+| Space | play or stop |
+| L D K E | go to the line, the drums, the sound, the ring |
+| Arrows | move, or turn a control |
+| Enter | note, accent, slide, both, off |
+| A S | accent and slide on this step |
+| Delete | empty this step |
+| X | mute this drum |
+| 1 2 3 4 | next pattern, on the bar |
+| - = | slower, faster |
+| M | squeeze the lemon |
+| Z, Shift Z | undo, redo |
+
+## Inside
+
+| file | what |
+|---|---|
+| `docs/js/state.js` | the piece, edits, undo, text form; knows nothing of the page or the sound |
+| `docs/js/audio.js` | starts the sound and sends it what changed |
+| `docs/js/worklet.js` | the audio thread: acid core, drums, pattern switches |
+| `docs/js/app.js`, `pictures.js` | the page, the keys, the lemon and the wave |
+| `docs/wasm/acid-engineer.wasm` | the acid voice: the ACID ENGINEER core, built from its commit 68a96fe |
+| `docs/moodboard/` | the first sketch |
+
+`npm test` checks the rules and the sound without a browser. `npm run test:browser` writes a loop with keys only in
+headless Chrome, then plays for ten minutes and counts dropouts. The plan is in [PLAN.md](PLAN.md).
+
+Fonts: Tiny5 and DM Mono, SIL Open Font License (texts in `docs/fonts/`).

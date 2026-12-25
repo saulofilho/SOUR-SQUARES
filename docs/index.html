@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sour Squares</title>
+<meta name="description" content="A small acid groovebox. One acid line, six drums, one page. Press play, change a square.">
+<link rel="icon" href="favicon.svg">
+<link rel="preload" href="fonts/tiny5.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-half="0">
+<header class="top">
+  <button class="lemon" id="lemon" title="Squeeze (M)" aria-label="Squeeze the lemon: change the pattern a little"></button>
+  <h1>Sour Squares</h1>
+  <button class="play px" id="play" aria-pressed="false" title="Space">Play</button>
+  <label class="bpm"><input id="bpm" type="number" min="60" max="180" value="134" aria-label="Beats per minute">bpm</label>
+  <button class="slot px" data-s="0" aria-pressed="true" title="Pattern A (1)">A</button>
+  <button class="slot px" data-s="1" aria-pressed="false" title="Pattern B (2)">B</button>
+  <button class="slot px" data-s="2" aria-pressed="false" title="Pattern C (3)">C</button>
+  <button class="slot px" data-s="3" aria-pressed="false" title="Pattern D (4)">D</button>
+  <button class="undo" id="undo" title="Z" disabled>Undo</button>
+  <button class="link" id="link">Link</button>
+</header>
+
+<main>
+<div class="half" role="group" aria-label="Which steps to show"><button data-h="0" aria-pressed="true">Steps 1 to 8</button><button data-h="1" aria-pressed="false">Steps 9 to 16</button></div>
+<section class="line" id="line" aria-label="Acid line, 16 steps by 8 notes"><canvas id="wave" width="10" height="10" hidden></canvas></section>
+<div class="say">
+  <span id="say" role="status">Press play. Then press a square.</span>
+  <span class="key"><span><i style="background:var(--red)"></i>note</span><span><i style="background:var(--sour)"></i>accent</span><span><i style="background:var(--ink)"></i>slide</span></span>
+  <label>Scale <select id="scale"><option value="0">minor</option><option value="1">dark</option><option value="2">sour</option></select></label>
+</div>
+
+<section class="black" aria-label="Drums">
+  <div class="drums" id="drums"></div>
+  <div class="mutes" id="mutes"><span>Mute</span></div>
+</section>
+
+<section class="knobs" id="knobs" aria-label="Sound"></section>
+
+<section class="row">
+  <div class="w6"><svg id="ring" viewBox="0 0 480 480" role="img" aria-label="Euclid ring"></svg></div>
+  <div class="w10 txt">
+    <h2>Spread it out.</h2>
+    <p>Pick how many hits and how many steps. The ring puts them as far apart as they can go. Five in thirteen never lines up with the bar. That is the point.</p>
+    <div class="eu">
+      <label>Hits <input id="ek" type="range" min="0" max="16" value="5"><output id="eko">5</output></label>
+      <label>Steps <input id="en" type="range" min="2" max="16" value="13"><output id="eno">13</output></label>
+      <label>Turn <input id="er" type="range" min="0" max="15" value="0"><output id="ero">0</output></label>
+      <label>Write to <select id="et"><option value="5">tom</option><option value="0">kick</option><option value="1">snare</option><option value="2">clap</option><option value="3">hat</option><option value="4">open hat</option><option value="line">the line</option></select></label>
+    </div>
+  </div>
+</section>
+
+<section class="row black" id="keys">
+  <div class="w6 txt">
+    <h2>Keys.</h2>
+    <p>Everything works without a mouse.</p>
+    <p>Undo goes back 200 changes. This page remembers your last piece on this device.</p>
+  </div>
+  <div class="w10 txt">
+    <dl class="keys">
+      <dt>Space</dt><dd>play or stop</dd>
+      <dt>L D K E</dt><dd>go to the line, the drums, the sound, the ring</dd>
+      <dt>Arrows</dt><dd>move, or turn a control</dd>
+      <dt>Enter</dt><dd>note, accent, slide, both, off</dd>
+      <dt>A S</dt><dd>accent and slide on this step</dd>
+      <dt>Delete</dt><dd>empty this step</dd>
+      <dt>X</dt><dd>mute this drum</dd>
+      <dt>1 2 3 4</dt><dd>next pattern, on the bar</dd>
+      <dt>- =</dt><dd>slower, faster</dd>
+      <dt>M</dt><dd>squeeze the lemon</dd>
+      <dt>Z, Shift Z</dt><dd>undo, redo</dd>
+    </dl>
+  </div>
+</section>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
