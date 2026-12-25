@@ -56,15 +56,16 @@ try {
 
   // The long run.
   await run("document.activeElement.blur()"); await key(" "); await wait(1500); await run("sour.sound.ctx.playbackStats?.resetLatency?.()");
-  const end = Date.now() + minutes*60000; let n = 0;
+  const count = () => run("sour.sound.ctx.playbackStats?.underrunEvents ?? -1"), first = await count(), t0 = Date.now(), when = [];
+  const end = t0 + minutes*60000; let n = 0, seen = first;
   while (Date.now() < end){
     await size(1000 + (n*137) % 900, 640 + (n*91) % 500);
     if (n % 7 === 3) await key("m"); if (n % 11 === 5) await key("z"); if (n % 40 === 20) await key(String(1 + (n/20) % 4 | 0)); if (n % 5 === 0) await keys(["k", n % 2 ? "ArrowUp" : "ArrowDown"]);
-    n++; await wait(250);
+    n++; await wait(250); const c = await count(); if (c !== seen){ when.push(`${c - seen} at ${Math.round((Date.now() - t0)/1000)} s`); seen = c; }
   }
   const s = await run("({...(sour.sound.ctx.playbackStats?.toJSON() ?? {}), playing: sour.sound.playing, state: sour.sound.ctx.state, waiting: sour.sound.events.length})");
   ok(s.playing && s.state === "running", `still playing after ${minutes} min and ${n} disturbances`);
-  ok(s.underrunEvents === 0, `dropouts: ${s.underrunEvents} in ${Math.round(s.totalDuration)} s of sound`); ok(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
+  ok(s.underrunEvents === 0, `dropouts: ${s.underrunEvents} in ${Math.round(s.totalDuration)} s of sound${first > 0 ? `; ${first} while starting` : ""}${when.length ? "; " + when.join(", ") : ""}`); ok(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 } catch (e){ ok(false, String(e.stack)); }
 finally { chrome.kill(); server.kill(); await wait(500); rmSync(dir, {recursive:true, force:true}); }
 process.exit(bad ? 1 : 0);

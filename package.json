@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tools/state.mjs && node tools/check.mjs",
+    "test": "node tools/state.mjs && node tools/drums.mjs && node tools/check.mjs",
     "test:browser": "node tools/browser.mjs 10"
   }
 }

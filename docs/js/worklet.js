@@ -7,53 +7,69 @@
 const SLICE = 16, LANES = 6, TELE = 6;
 const KICK = 0, SNARE = 1, CLAP = 2, HAT = 3, OPEN = 4, TOM = 5;
 const METAL = [205.3, 304.4, 369.6, 522.7, 540, 800];  // six squares, the usual recipe for a metal hat
+const TAU = 2*Math.PI;
+
+// The kit: a driven kick with a click, a bright snare. Chosen by ear from three. Hz, seconds, and plain amounts.
+// kick: f end pitch, a and b its two pitch drops [Hz, seconds]   snare: two body tones, one noise band   hat: hp highpass
+const KIT = {
+  kick:{f:50, a:[75,.032], b:[290,.006], dec:.125, drive:2.6, click:.4, g:.68},
+  snare:{f:[196,349], body:.6, bdec:.055, n:2900, q:.9, noise:.8, ndec:.085, g:.89},
+  clap:{f:1350, q:.42, dec:.085, g:.81},
+  hat:{hp:7400, metal:.5, dec:.024, open:.14, g:3.2},
+  tom:{f:112, a:[95,.03], dec:.12, g:.66}};
 
 class Drums {
   constructor(sr){
-    this.sr = sr;
-    this.v = Array.from({length:LANES}, () => ({on:false, t:0, g:0, ph:0, a:0, b:0}));
-    this.metal = new Float64Array(6); this.seed = 1; this.hp = 0; this.hpIn = 0;
+    this.sr = sr; this.dt = 1/sr;
+    this.v = Array.from({length:LANES}, () => ({on:false, t:0, g:0, x:0, ph:0, ph2:0, a:0, b:0, h1:0, i1:0, h2:0, i2:0, last:0, rest:0}));
+    this.metal = new Float64Array(6); this.seed = 1; this.fade = Math.exp(-1/(.002*sr));
   }
+  cut(v){ v.rest += v.last; v.last = 0; v.on = false; }  // what was sounding fades in 2 ms instead of stopping dead
   hit(k, accent){
-    const v = this.v[k];
-    v.on = true; v.t = 0; v.ph = 0; v.a = v.b = 0; v.g = accent ? 1 : .68;
-    if (k === HAT) this.v[OPEN].on = false;  // the closed hat chokes the open one
+    const v = this.v[k]; this.cut(v);
+    v.on = true; v.t = 0; v.ph = v.ph2 = 0; v.x = accent ? 1 : 0; v.g = accent ? 1 : .68;  // x: an accent changes the sound too
+    if (k === HAT) this.cut(this.v[OPEN]);  // the closed hat chokes the open one
+    if (k === OPEN) this.cut(this.v[HAT]);
   }
-  noise(){ this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return this.seed / 2147483648; }
+  noise(){ this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return this.seed/2147483648; }
+  tone(v, f){ v.ph += f*this.dt; return Math.sin(TAU*v.ph); }
+  band(v, f, q){  // one band of noise: a state-variable filter
+    const g = 2*Math.sin(Math.PI*f*this.dt); v.a += g*v.b; v.b += g*(this.noise() - v.a - q*v.b); return v.b;
+  }
+  high(v, x, c){  // two one-pole highpasses
+    v.h1 = c*(v.h1 + x - v.i1); v.i1 = x; v.h2 = c*(v.h2 + v.h1 - v.i2); v.i2 = v.h1; return v.h2;
+  }
+  voice(k, v, metal){
+    const t = v.t, e = Math.exp;
+    switch (k){
+      case KICK: { const p = KIT.kick;
+        const body = Math.tanh((p.drive + .8*v.x)*this.tone(v, p.f + p.a[0]*e(-t/p.a[1]) + p.b[0]*(1 + .4*v.x)*e(-t/p.b[1]))*e(-t/p.dec))/Math.tanh(p.drive + .8*v.x);
+        if (t > 9*p.dec) v.on = false;
+        return p.g*(body + (t < .02 ? p.click*(1 + .5*v.x)*this.noise()*e(-t/.0018) : 0)); }
+      case SNARE: { const p = KIT.snare, drop = 1 + .35*e(-t/.008);
+        v.ph2 += p.f[1]*drop*this.dt;
+        const body = (this.tone(v, p.f[0]*drop) + .6*Math.sin(TAU*v.ph2))*e(-t/p.bdec), n = this.band(v, p.n, p.q)*e(-t/(p.ndec*(1 + .25*v.x)));
+        if (t > 9*Math.max(p.bdec, p.ndec*1.25)) v.on = false;
+        return p.g*(.6*p.body*body + p.noise*n); }
+      case CLAP: { const p = KIT.clap;  // three quick hands, then the room
+        const env = t < .027 ? e(-(t % .009)/.0035) : e(-(t - .027)/p.dec);
+        if (t > .03 + 9*p.dec) v.on = false;
+        return p.g*this.band(v, p.f, p.q)*env; }
+      case TOM: { const p = KIT.tom;
+        if (t > 9*p.dec) v.on = false;
+        return p.g*this.tone(v, p.f + p.a[0]*(1 + .3*v.x)*e(-t/p.a[1]))*e(-t/p.dec); }
+      default: { const p = KIT.hat, dec = (k === HAT ? p.dec : p.open)*(1 + .3*v.x);
+        if (t > 9*dec) v.on = false;
+        return p.g*this.high(v, p.metal*metal + (1 - p.metal)*this.noise(), e(-TAU*p.hp*this.dt))*e(-t/dec); }
+    }
+  }
   sample(){
-    const v = this.v, dt = 1/this.sr, TAU = 2*Math.PI;
-    let out = 0;
-    const sweep = (d, f) => { d.ph += f*dt; return Math.sin(TAU*d.ph); };
-    // One band of noise (state-variable filter), for snare and clap.
-    const band = (d, f, q) => {
-      const g = 2*Math.sin(Math.PI*f*dt); d.a += g*d.b;
-      const h = this.noise() - d.a - q*d.b; d.b += g*h; return d.b;
-    };
-    let d = v[KICK];
-    if (d.on){
-      const body = sweep(d, 47 + 60*Math.exp(-d.t/.035) + 220*Math.exp(-d.t/.007));
-      out += .95*d.g*Math.tanh(1.9*body*Math.exp(-d.t/.17)); if (d.t > 1.1) d.on = false; d.t += dt;
-    }
-    d = v[SNARE];
-    if (d.on){
-      out += d.g*(.42*sweep(d, 178 + 90*Math.exp(-d.t/.012))*Math.exp(-d.t/.07) + .55*band(d, 3100, .9)*Math.exp(-d.t/.085));
-      if (d.t > .7) d.on = false; d.t += dt;
-    }
-    d = v[CLAP];
-    if (d.on){
-      const burst = d.t < .03 ? Math.exp(-(d.t % .01)/.004) : Math.exp(-(d.t - .03)/.09);
-      out += .8*d.g*band(d, 1250, .55)*burst; if (d.t > .8) d.on = false; d.t += dt;
-    }
-    d = v[TOM];
-    if (d.on){ out += .6*d.g*sweep(d, 98 + 75*Math.exp(-d.t/.04))*Math.exp(-d.t/.16); if (d.t > 1) d.on = false; d.t += dt; }
-    const h = v[HAT], o = v[OPEN];
-    if (h.on || o.on){
-      let m = 0;
-      for (let i = 0; i < 6; i++){ this.metal[i] = (this.metal[i] + METAL[i]*4.1*dt) % 1; m += this.metal[i] < .5 ? 1 : -1; }
-      const x = m/6 + .5*this.noise();
-      this.hp = .55*(this.hp + x - this.hpIn); this.hpIn = x;
-      if (h.on){ out += .34*h.g*this.hp*Math.exp(-h.t/.022); if (h.t > .2) h.on = false; h.t += dt; }
-      if (o.on){ out += .28*o.g*this.hp*Math.exp(-o.t/.13); if (o.t > .9) o.on = false; o.t += dt; }
+    let out = 0, metal = 0;
+    if (this.v[HAT].on || this.v[OPEN].on) for (let i = 0; i < 6; i++){ this.metal[i] = (this.metal[i] + METAL[i]*4.1*this.dt) % 1; metal += this.metal[i] < .5 ? 1/6 : -1/6; }
+    for (let k = 0; k < LANES; k++){
+      const v = this.v[k];
+      if (v.on){ v.last = v.g*Math.min(1, v.t/.0004)*this.voice(k, v, metal); v.t += this.dt; out += v.last; if (!v.on) v.last = 0; }
+      if (v.rest){ out += v.rest; v.rest *= this.fade; if (Math.abs(v.rest) < 1e-6) v.rest = 0; }
     }
     return out;
   }
@@ -63,7 +79,7 @@ class SourSquares extends AudioWorkletProcessor {
   constructor(){
     super();
     this.x = null; this.wait = []; this.pat = null; this.id = null; this.next = null; this.mute = new Array(LANES).fill(false);
-    this.pump = .4; this.duck = 0; this.count = 0; this.seen = 0; this.playing = false;
+    this.pump = .4; this.duck = 0; this.push = 0; this.count = 0; this.seen = 0; this.playing = false;
     this.steps = []; this.switched = null; this.blocks = 0;
     this.scope = new Float32Array(1024); this.sp = 0;
     this.drums = new Drums(sampleRate);
@@ -105,7 +121,7 @@ class SourSquares extends AudioWorkletProcessor {
     if (i === 0 && this.next) this.become(this.next);
     for (let k = 0; k < LANES && this.pat; k++){
       const hit = this.pat.drums[k][this.count % this.pat.len[k]];
-      if (hit && !this.mute[k]){ this.drums.hit(k, hit === 2); if (k === KICK) this.duck = 1; }
+      if (hit && !this.mute[k]){ this.drums.hit(k, hit === 2); if (k === KICK) this.push = 1; }
     }
     this.count++;
     this.steps.push({i, n:this.count - 1, t: currentTime + at/sampleRate});
@@ -114,15 +130,16 @@ class SourSquares extends AudioWorkletProcessor {
   process(_in, outs){
     const out = outs[0], x = this.x;
     if (!x || !out.length) return true;
-    const N = out[0].length, L = out[0], R = out[1] || out[0], rel = Math.exp(-1/(.11*sampleRate));
+    const N = out[0].length, L = out[0], R = out[1] || out[0], rel = Math.exp(-1/(.12*sampleRate)), att = 1 - Math.exp(-1/(.002*sampleRate));
     for (let at = 0; at < N; at += SLICE){
       const n = Math.min(SLICE, N - at);
       x.ae_process(n);
       const c = x.ae_step_count();
       if (c !== this.seen){ this.seen = c; if (this.playing) this.step(at); }
-      const l = new Float32Array(x.memory.buffer, x.ae_buffer(), n), r = new Float32Array(x.memory.buffer, x.ae_buffer_r(), n);
+      if (this.l?.buffer !== x.memory.buffer){ this.l = new Float32Array(x.memory.buffer, x.ae_buffer(), SLICE); this.r = new Float32Array(x.memory.buffer, x.ae_buffer_r(), SLICE); }
+      const l = this.l, r = this.r;  // kept: a new view per slice is garbage, and collecting it can cost a dropout
       for (let i = 0; i < n; i++){
-        this.duck *= rel;
+        this.push *= rel; this.duck += (this.push - this.duck)*att;  // the line steps aside in 2 ms, without a click
         const g = 1.25*(1 - this.pump*this.duck), d = this.drums.sample();
         this.scope[this.sp] = l[i]; this.sp = (this.sp + 1) & 1023;
         L[at+i] = Math.tanh(l[i]*g + d)*.9; R[at+i] = Math.tanh(r[i]*g + d)*.9;

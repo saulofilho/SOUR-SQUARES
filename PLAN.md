@@ -84,8 +84,8 @@ state + undo + URL          <--  drums, pump, master : same thread, same clock
 | phase | what | done when |
 |---|---|---|
 | 0 (done) | Plan and playable mood board | the user picks name and look |
-| 1 | The instrument: page, state, undo, keyboard, fonts in the repo | a loop can be made without a mouse; 10 minutes with no dropout |
-| 2 | Drum sound: tune the six voices, choke, pump, levels against the line | the user likes the kit by ear |
+| 1 (done) | The instrument: page, state, undo, keyboard, fonts in the repo | a loop can be made without a mouse; 10 minutes with no dropout |
+| 2 (done) | Drum sound: tune the six voices, choke, pump, levels against the line | the user likes the kit by ear |
 | 3 | Euclid and squeeze: lane lengths, seeds, "keep the kick" lock | 20 squeezes in a row stay musical and all undo |
 | 4 | Patterns and link: A to D, URL format with version number, damaged links handled | a link opens the same on Chrome, Safari and Firefox |
 | 5 | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
@@ -98,6 +98,7 @@ Phases 2, 3 and 4 do not depend on each other. Phase 5 can start once phase 1 is
 
 - `node tools/check.mjs` runs the real worklet without a browser: drums land within 16 samples of their step, lane
   lengths, bar-aligned pattern change, no clipping, no NaN.
+- `node tools/drums.mjs`: each drum alone: level as the ear weighs it, accent, no click when hit again, choke.
 - `node tools/state.mjs`: edits, undo and redo, Euclid rings, and 20,000 damaged links.
 - `node tools/browser.mjs [minutes]`: headless Chrome writes a loop with keys only, then plays while keys and window
   sizes keep changing, and reads Chrome's dropout counter.
@@ -113,4 +114,5 @@ Phases 2, 3 and 4 do not depend on each other. Phase 5 can start once phase 1 is
 
 ## Decided
 
-2026-12-25, by the user: the name SOUR SQUARES, red with yellow and black, and the lemon stays.
+2026-12-25, by the user: the name SOUR SQUARES, red with yellow and black, and the lemon stays. The drums: a driven kick with
+a click and a bright snare, picked from three kits (the other two are deleted).
