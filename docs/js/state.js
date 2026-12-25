@@ -43,20 +43,8 @@ export function writeEuclid(p, target, hits){
   if (target === "line") p.line.forEach((s, i) => { hits[i % hits.length] ? s.g = 1 : clear(s); });
   else { p.len[target] = hits.length; p.drums[target] = Array.from({length:16}, (_, i) => hits[i] ? (i ? 1 : 2) : 0); }
 }
-export function squeeze(p, random){  // about three small changes, never the kick; says what it did
-  const pick = a => a[Math.floor(random()*a.length)], done = [];
-  for (let n = 0; n < 3; n++){
-    const i = Math.floor(random()*16), s = p.line[i];
-    switch (pick(["note", "note", "accent", "slide", "rest", "drum"])){
-      case "note": s.g = 1; s.d = pick([0,0,0,1,2,3,4,5,5,6,7]); done.push("note " + (i+1)); break;
-      case "accent": s.g = 1; s.a ^= 1; done.push("accent " + (i+1)); break;
-      case "slide": s.g = 1; s.s ^= 1; done.push("slide " + (i+1)); break;
-      case "rest": if (i % 4){ s.g ? clear(s) : s.g = 1; done.push((s.g ? "note " : "rest ") + (i+1)); } break;
-      default: { const k = 1 + Math.floor(random()*5), at = i % p.len[k]; p.drums[k][at] = p.drums[k][at] ? 0 : 1; done.push(LANES[k] + " " + (at+1)); }
-    }
-  }
-  return done;
-}
+// Shorter or longer; steps outside the lane keep what they had, so a lane can grow back.
+export const setLength = (p, k, n) => { p.len[k] = clamp(Math.round(n), 2, 16); };
 
 /* ---------- history ---------- */
 // The piece is about 5 KB, so a step back is simply the whole piece from before.

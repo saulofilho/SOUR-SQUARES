@@ -52,7 +52,7 @@ they are the sequencer.
 | Drums | kick, snare, clap, closed hat, open hat, tom; hit or accent; mute; each lane 2 to 16 steps long |
 | Euclid | spread K hits over N steps, turn them, write them to any drum or to the line |
 | Controls | cutoff, reso, envelope, decay, accent, drive, echo, pump |
-| Squeeze | changes about three things in the pattern; undo brings them back |
+| Squeeze | makes three small changes that keep the loop musical; any part can be protected; undo brings them back |
 | Patterns | A B C D; a switch waits for the bar |
 | Link | the whole piece fits in the URL; no server |
 | Export | WAV of 1 to 8 loops |
@@ -86,7 +86,7 @@ state + undo + URL          <--  drums, pump, master : same thread, same clock
 | 0 (done) | Plan and playable mood board | the user picks name and look |
 | 1 (done) | The instrument: page, state, undo, keyboard, fonts in the repo | a loop can be made without a mouse; 10 minutes with no dropout |
 | 2 (done) | Drum sound: tune the six voices, choke, pump, levels against the line | the user likes the kit by ear |
-| 3 | Euclid and squeeze: lane lengths, seeds, "keep the kick" lock | 20 squeezes in a row stay musical and all undo |
+| 3 (done) | Euclid and squeeze: lane lengths, protected parts (the kick is, at first), musical rules | 20 squeezes in a row stay musical and all undo |
 | 4 | Patterns and link: A to D, URL format with version number, damaged links handled | a link opens the same on Chrome, Safari and Firefox |
 | 5 | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
 | 6 | WAV export, gamepad, MIDI clock out | the WAV is identical to the offline render of the test |
@@ -94,12 +94,23 @@ state + undo + URL          <--  drums, pump, master : same thread, same clock
 
 Phases 2, 3 and 4 do not depend on each other. Phase 5 can start once phase 1 is done.
 
+## The lemon's rules
+
+It tries a small move and keeps it only if the pattern breaks no more rules than before (`docs/js/lemon.js`):
+
+- the bar starts with a note; a third of the notes are home or its octaves; at most 3 very high notes and 3 leaps over
+  an octave; 1 to 6 accents; at most 6 slides, never 4 in a row; no hole of nearly two beats;
+- each drum has favourite places and a limit: claps on 2 and 4, open hats off the beat, never a crowd.
+
+A strange pattern made by hand is not repaired: the lemon only promises not to make it stranger. Lane lengths are the
+player's; the lemon never touches them. The rules catch what is plainly wrong. Whether it sounds good is for ears.
+
 ## Tests
 
 - `node tools/check.mjs` runs the real worklet without a browser: drums land within 16 samples of their step, lane
   lengths, bar-aligned pattern change, no clipping, no NaN.
 - `node tools/drums.mjs`: each drum alone: level as the ear weighs it, accent, no click when hit again, choke.
-- `node tools/state.mjs`: edits, undo and redo, Euclid rings, and 20,000 damaged links.
+- `node tools/state.mjs`: edits, undo and redo, Euclid rings, 300 runs of 20 squeezes, all 128 ways to protect parts, and 20,000 damaged links.
 - `node tools/browser.mjs [minutes]`: headless Chrome writes a loop with keys only, then plays while keys and window
   sizes keep changing, and reads Chrome's dropout counter.
 

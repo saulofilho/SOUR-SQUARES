@@ -40,6 +40,13 @@ try {
   const got = await run("sour.pack().split('_')[5]");
   ok(got === "0.2.2...........~a.s.............~X...X...X...X...g~................g~................g~x.x.............g~................g~................g", "a loop written with keys only: " + got.slice(0, 52));
   ok(await run("document.querySelectorAll('#mutes [aria-pressed=true]').length === 1"), "X mutes the lane under the focus"); await key("x");
+  const piece = "JSON.stringify(sour.store.piece)", P0 = "sour.store.piece.pats[0]";
+  await key("d"); await keys(["ArrowDown", "ArrowDown", "ArrowDown", ",", ",", ","]); ok(await run(P0 + ".len[3] === 13 && document.getElementById('len-hat').value === '13'"), ", makes the hat 13 steps long");
+  await run("document.querySelector('[data-grid=drums][data-x=\"15\"][data-y=\"3\"]').click()"); ok(await run(P0 + ".len[3] === 16"), "pressing outside the lane makes it reach there");
+  await key("l"); await key("p"); const line0 = await run(`JSON.stringify(${P0}.line)`), all0 = await run(piece); for (let i = 0; i < 20; i++) await key("m");
+  ok(await run(`JSON.stringify(${P0}.line)`) === line0 && await run(piece) !== all0, "P protects the line through 20 squeezes"); ok(await run("document.querySelectorAll('.new').length > 0"), "the page marks what changed");
+  for (let i = 0; i < 20; i++) await key("z"); ok(await run(piece) === all0, "Z undoes all 20"); await key("p");
+  const ring0 = await run(piece); await run("(() => { const t = document.getElementById('et'); t.value = '0'; t.dispatchEvent(new Event('change')); })()"); ok(await run(piece) === ring0 && await run("document.getElementById('ek').value === '4'"), "choosing a ring target writes nothing and shows its hits");
   await key("k"); const cut = await run("sour.store.piece.k.cut"); await keys(["ArrowUp", "ArrowUp", "ArrowUp"]);
   ok(await run(`Math.abs(sour.store.piece.k.cut - ${cut} - .03) < 1e-9`), "arrows turn a control"); await key("Tab");
   ok(await run("document.activeElement.id === 'k-res'"), "Tab goes to the next control");
@@ -48,8 +55,8 @@ try {
   await key("z", 8); ok(await run(`sour.store.piece.k.cut !== ${cut}`), "Shift Z brings it back");
   await key(" "); await wait(1500); ok(await run("sour.sound.playing && sour.sound.ctx.state === 'running' && document.querySelectorAll('.now').length === 8"), "Space plays, and the page follows");
   await key("2"); await wait(2200); ok(await run("sour.cur === 1"), "2 switches the pattern on the bar"); await key("1"); await wait(2200);
-  const before = await run("sour.pack()"); await wait(400); await cdp("Page.reload"); await wait(1500);
-  ok(await run("sour.pack()") === before, "a reload finds the same piece");
+  await key("m"); const before = await run("sour.pack()"); await cdp("Page.reload"); await wait(1500);
+  ok(await run("sour.pack()") === before, "a reload right after a change finds the same piece");
   const undone = await run("(() => { const s = document.styleSheets[0]; return document.fonts.check('20px Tiny5') && document.fonts.check('500 16px \"DM Mono\"'); })()");
   ok(undone && [...hosts].join() === `127.0.0.1:${web}`, "fonts are ours; nothing is fetched from elsewhere");
   if (process.argv[3]) writeFileSync(process.argv[3], Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64"));

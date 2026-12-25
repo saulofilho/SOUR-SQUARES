@@ -3,7 +3,7 @@
 A small acid groovebox in the browser. One acid line, six drums, one page. Press play, change a square.
 
 The big blocks are the pattern: red is a note, yellow an accent, black a slide into the next step. Squeeze the lemon and
-about three things change; undo brings them back.
+three small things change; undo brings them back. Protect the parts you like and it leaves them alone.
 
 ## Run it
 
@@ -26,6 +26,8 @@ Everything works without a mouse.
 | A S | accent and slide on this step |
 | Delete | empty this step |
 | X | mute this drum |
+| , . | make this drum shorter, longer |
+| P | protect this drum, or the line, from the lemon |
 | 1 2 3 4 | next pattern, on the bar |
 | - = | slower, faster |
 | M | squeeze the lemon |
@@ -36,6 +38,7 @@ Everything works without a mouse.
 | file | what |
 |---|---|
 | `docs/js/state.js` | the piece, edits, undo, text form; knows nothing of the page or the sound |
+| `docs/js/lemon.js` | what the lemon may do, and the rules that keep a loop musical |
 | `docs/js/audio.js` | starts the sound and sends it what changed |
 | `docs/js/worklet.js` | the audio thread: acid core, drums, pattern switches |
 | `docs/js/app.js`, `pictures.js` | the page, the keys, the lemon and the wave |

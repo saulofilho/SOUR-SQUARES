@@ -63,6 +63,18 @@ h1{grid-column:span 5;font-size:clamp(30px,4.3vw,72px);display:flex;align-items:
 .mutes button{min-height:44px;padding:0 14px;border:2px solid #fff}
 .mutes [aria-pressed=true]{text-decoration:line-through;border-style:dashed;color:#b9b6c2}
 
+.mutes{padding-bottom:12px}
+.mutes:last-child{padding-bottom:calc(var(--q)*.4)}
+.mutes span{width:4.6em}
+.mutes label{display:flex;align-items:center;min-height:44px;border:2px solid #fff;padding-left:14px}
+.mutes select{background:#000;border:0;height:40px;padding:0 10px;font-size:16px}
+.kept [aria-pressed=true]{background:var(--sour);border:2px solid var(--sour);color:#000;text-decoration:none}
+/* what the lemon just changed */
+.line .new{outline:4px solid var(--ink);outline-offset:-12px}
+.line .new.sl{outline-color:var(--sour)}
+.line .new.acc.sl{outline-color:var(--red)}
+.drums .new b{outline:4px solid var(--red);outline-offset:-2px}
+
 /* controls: eight double squares */
 .knobs{display:grid;grid-template-columns:repeat(8,1fr)}
 .knobs label{position:relative;aspect-ratio:1;background:var(--bg);display:block;overflow:hidden}

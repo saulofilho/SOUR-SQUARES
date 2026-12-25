@@ -1,21 +1,26 @@
 // SOUR SQUARES page: draws the piece, listens to hands and keys. Rules live in state.js, sound in audio.js.
-import { KNOBS, LANES, SCALES, Store, clamp, clear, euclid, firstPiece, kind, mark, noteName, pack, press, real, squeeze, unpack, writeEuclid } from "./state.js";
+import { KNOBS, LANES, SCALES, Store, clamp, clear, euclid, firstPiece, kind, mark, noteName, pack, press, real, setLength, unpack, writeEuclid } from "./state.js";
+import { PARTS, squeeze, tell } from "./lemon.js";
 import { Sound } from "./audio.js";
 import { drawLemon, drawWave } from "./pictures.js";
 const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
-const SAVED = "sour-squares";
-const saved = () => { try { return localStorage.getItem(SAVED); } catch { return null; } };
+const SAVED = "sour-squares", KEPT = "sour-squares-protected";
+const saved = key => { try { return localStorage.getItem(key); } catch { return null; } };
+const put = (key, v) => { try { localStorage.setItem(key, v); } catch { /* private window: play on */ } };
 const say = t => { $("say").textContent = t; };
 
 /* ---------- what there is ---------- */
-const hash = decodeURI(location.hash.slice(1)), linked = hash && unpack(hash), was = linked || unpack(saved() ?? "");
+const hash = decodeURI(location.hash.slice(1)), linked = hash && unpack(hash), was = linked || unpack(saved(SAVED) ?? "");
 const store = new Store(was ? was.piece : firstPiece());
 let cur = was ? was.cur : 0, queued = null, rnd = (Date.now() ^ 0x5bd1e995) >>> 0;
 const mute = LANES.map(() => false), sound = new Sound();
+const kept = /^[01]{7}$/.test(saved(KEPT)) ? [...saved(KEPT)].map(c => c === "1") : PARTS.map(n => n === "kick");  // safe from the lemon
 const now = () => store.piece.pats[cur];
 const random = () => (rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0)/4294967296;
 let saving;
-function save(){ clearTimeout(saving); saving = setTimeout(() => { try { localStorage.setItem(SAVED, pack(store.piece, cur)); } catch { /* private window: play on */ } }, 300); }
+const saveNow = () => { if (saving){ clearTimeout(saving); saving = null; put(SAVED, pack(store.piece, cur)); } };
+function save(){ clearTimeout(saving); saving = setTimeout(saveNow, 300); }
+addEventListener("pagehide", saveNow); document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });  // leaving at once loses nothing
 store.onchange = () => { sound.sync(store.piece, queued == null ? [cur] : [cur, queued]); draw(); save(); };
 const edit = (label, change, tag) => store.edit(label, change, tag);
 const editNow = (label, change, tag) => { const i = cur; return edit(`${label}, pattern ${"ABCD"[i]}`, p => change(p.pats[i]), tag); };
@@ -42,9 +47,23 @@ function slot(i){
 }
 const undo = () => { const l = store.undo(); say(l ? `Undone: ${l}.` : "Nothing to undo."); };
 const redo = () => { const l = store.redo(); say(l ? `Again: ${l}.` : "Nothing to redo."); };
-function squeezeIt(){ let done; editNow("squeeze", p => done = squeeze(p, random)); wince(420); say(`Squeezed: ${done.join(", ") || "nothing, this time"}.`); }
+function squeezeIt(){
+  if (kept.every(Boolean)){ wince(420); say("Everything is protected. The lemon can do nothing."); return; }
+  let done; editNow("squeeze", p => done = squeeze(p, store.piece.scale, random, kept)); wince(420);
+  say(done.length ? `Squeezed: ${tell(done)}.` : "Not a drop. Free another part, or change a square.");
+  showNew(done);
+}
+let newOnes = [], newTimer;
+function showNew(done){  // mark what the lemon touched, for a moment
+  clearTimeout(newTimer); newOnes.forEach(b => b.classList.remove("new"));
+  newOnes = done.map(c => { const s = now().line[c.x]; return c.part === "line" ? lineBtns[c.x][s.d] : drumBtns[LANES.indexOf(c.part)][c.x]; });
+  newOnes.forEach(b => b.classList.add("new")); newTimer = setTimeout(() => showNew([]), 1400);
+}
 function tempo(v, tag){ v = clamp(Math.round(v) || store.piece.bpm, 60, 180); edit("tempo", p => p.bpm = v, tag); $("bpm").value = v; say(`${v} bpm.`); }
 function toggleMute(k){ mute[k] = !mute[k]; if (sound.node) sound.mute(mute); draw(); say(`${LANES[k]} ${mute[k] ? "muted" : "back"}.`); }
+
+function toggleKept(i){ kept[i] = !kept[i]; put(KEPT, kept.map(Number).join("")); draw(); say(`${PARTS[i]} ${kept[i] ? "is safe from the lemon" : "is free for the lemon"}.`); }
+function resize(k, n){ editNow(`${LANES[k]} length`, p => setLength(p, k, n), "length " + k); say(`${LANES[k]}: ${now().len[k]} steps.`); }
 
 /* ---------- the squares ---------- */
 const lineBtns = Array.from({length:16}, () => []), drumBtns = LANES.map(() => []);
@@ -56,8 +75,7 @@ function grid(host, rows, name, make){
   host.addEventListener("focusin", e => { host.querySelectorAll('[tabindex="0"]').forEach(b => b.tabIndex = -1); e.target.tabIndex = 0; });
 }
 const drumStep = (k, x) => {
-  const len = now().len[k];
-  if (x >= len){ say(`This ${LANES[k]} lane is ${len} steps long.`); return; }
+  if (x >= now().len[k]){ resize(k, x + 1); return; }  // a press outside the lane makes it reach that far
   editNow(LANES[k], p => p.drums[k][x] = (p.drums[k][x] + 1) % 3); sayDrum(k, x);
 };
 const sayDrum = (k, x) => say(`${LANES[k]} ${x+1}: ${["off", "hit", "accent"][now().drums[k][x]]}.`);
@@ -65,6 +83,11 @@ const sayStep = x => { const s = now().line[x]; say(s.g ? `Step ${x+1}: ${noteNa
 grid($("line"), 8, "line", (b, x, y) => { const d = 7 - y; lineBtns[x][d] = b; b.onclick = () => { editNow(`step ${x+1}`, p => press(p.line[x], d)); sayStep(x); }; });
 grid($("drums"), LANES.length, "drums", (b, x, y) => { drumBtns[y][x] = b; b.append(document.createElement("b")); if (!x) b.firstChild.textContent = LANES[y]; b.onclick = () => drumStep(y, x); });
 const muteBtns = LANES.map((n, k) => { const b = document.createElement("button"); b.textContent = n; b.setAttribute("aria-label", `Mute ${n}`); b.onclick = () => toggleMute(k); $("mutes").append(b); return b; });
+const keptBtns = PARTS.map((n, i) => { const b = document.createElement("button"); b.textContent = n; b.setAttribute("aria-label", `Protect ${n} from the lemon`); b.onclick = () => toggleKept(i); $("kept").append(b); return b; });
+const lengths = LANES.map((n, k) => {
+  const l = document.createElement("label"), s = document.createElement("select"); l.append(n, s); s.id = "len-" + n; s.setAttribute("aria-label", `${n} length in steps`);
+  for (let i = 2; i <= 16; i++) s.add(new Option(i, i)); s.onchange = () => resize(k, +s.value); $("lengths").append(l); return s;
+});
 
 const half = h => { document.body.dataset.half = h; all("[data-h]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.h === h)); };
 function goTo(name, x, y){ half(x < 8 ? 0 : 1); document.querySelector(`[data-grid="${name}"][data-x="${x}"][data-y="${y}"]`).focus(); }
@@ -110,7 +133,10 @@ function writeRing(){
   say(`${$("ek").value} hits in ${e.length} steps, on the ${name}.`);
 }
 for (const i of ["ek", "en", "er"]) $(i).oninput = writeRing;
-$("et").onchange = writeRing;
+$("et").onchange = () => {  // a new target starts from what it has now; nothing is written until something is turned
+  const t = $("et").value, p = now(), n = t === "line" ? 16 : p.len[t], had = t === "line" ? p.line.filter(s => s.g).length : p.drums[t].slice(0, n).filter(Boolean).length;
+  $("en").value = n; $("ek").max = n; $("ek").value = had; $("er").value = 0; ring(); say(`Turn something to write to the ${t === "line" ? "line" : LANES[t]}.`);
+};
 
 /* ---------- drawing ---------- */
 function draw(){
@@ -124,9 +150,9 @@ function draw(){
     const v = p.drums[k][x], inside = x < p.len[k];
     b.classList.toggle("on", inside && v > 0); b.classList.toggle("acc", inside && v === 2 && !mute[k]); b.classList.toggle("out", !inside);
     b.classList.toggle("muted", mute[k]); b.classList.toggle("q", x % 4 !== 0);
-    b.setAttribute("aria-label", `${LANES[k]}, step ${x+1}${inside ? ["", ", hit", ", accent"][v] : ", outside the lane"}`);
+    b.setAttribute("aria-label", `${LANES[k]}, step ${x+1}${inside ? ["", ", hit", ", accent"][v] : ", outside the lane, press to reach here"}`);
   }));
-  muteBtns.forEach((b, k) => b.setAttribute("aria-pressed", mute[k]));
+  muteBtns.forEach((b, k) => b.setAttribute("aria-pressed", mute[k])); keptBtns.forEach((b, i) => b.setAttribute("aria-pressed", kept[i])); lengths.forEach((s, k) => s.value = p.len[k]);
   all(".slot").forEach((b, i) => { b.setAttribute("aria-pressed", i === cur); b.classList.toggle("queued", i === queued); b.setAttribute("aria-label", `Pattern ${"ABCD"[i]}${i === queued ? ", next" : ""}`); });
   knobs.forEach(show => show());
   $("undo").disabled = !store.past.length; $("scale").value = piece.scale;
@@ -180,6 +206,8 @@ function squareKey(key, t){
       else if (key === "a" && x < now().len[y]){ editNow(LANES[y], p => p.drums[y][x] = p.drums[y][x] === 2 ? 1 : 2); sayDrum(y, x); }
       return true;
     case "x": if (g === "drums") toggleMute(y); return true;
+    case "p": toggleKept(g === "line" ? 0 : y + 1); return true;
+    case ",": case ".": if (g === "drums") resize(y, now().len[y] + (key === "." ? 1 : -1)); return true;
   }
   return false;
 }
