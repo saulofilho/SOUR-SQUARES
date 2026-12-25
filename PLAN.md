@@ -88,7 +88,7 @@ state + undo + URL          <--  drums, pump, master : same thread, same clock
 | 2 (done) | Drum sound: tune the six voices, choke, pump, levels against the line | the user likes the kit by ear |
 | 3 (done) | Euclid and squeeze: lane lengths, protected parts (the kick is, at first), musical rules | 20 squeezes in a row stay musical and all undo |
 | 4 (built) | Patterns and link: A to D, copy, URL format with version number, damaged links handled. Checked in Chrome and in WebKit; Firefox still to do | a link opens the same on Chrome, Safari and Firefox |
-| 5 | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
+| 5 (built, waits for real phones) | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
 | 6 | WAV export, gamepad, MIDI clock out | the WAV is identical to the offline render of the test |
 | 7 | Release: 12 starter patterns, README with GIFs, share image, Pages | live |
 
@@ -116,6 +116,24 @@ The piece is text after the `#`: version, tempo, scale, pattern, controls, then 
 - **A visitor's own piece is safe.** A link opens as one undoable change, and replaces the saved piece only when
   something in it is changed. That change also clears the address, so a reload cannot bring the old link back.
 
+## On a phone
+
+- Nothing to press is under 44 px, from 360 px wide up (at 320 px the squares are 40).
+- **Silent switch:** the page asks iOS to be treated as a music player (`navigator.audioSession`), so the switch should
+  not mute it. It also means that Play stops music from other apps.
+- **Sound taken away** (a call, the lock screen, another app): on the way back the page watches the audio clock, tries
+  to resume, then to restart. If the clock stands still for 1.5 s, it says so and the next Play builds a new sound.
+- Whether it goes on playing in the background is the phone's choice. The screen stays on while it plays.
+- Four seconds after Stop the audio thread sleeps.
+
+By hand, on an iPhone and an Android, from the https address:
+
+1. Silent switch on, press Play: is there sound?
+2. While it plays, go to another app for 10 seconds and come back. Then again with the lock button.
+3. Get a call, or start a video in another app, and come back.
+4. Leave it playing for two minutes without touching: the screen stays on, the sound has no gaps.
+5. Make a loop with a thumb: tap squares, turn controls sideways, scroll over them, copy A to B, send the link.
+
 ## Tests
 
 - `node tools/check.mjs` runs the real worklet without a browser: drums land within 16 samples of their step, lane
@@ -124,8 +142,10 @@ The piece is text after the `#`: version, tempo, scale, pattern, controls, then 
 - `node tools/state.mjs`: edits, undo and redo, Euclid rings, 300 runs of 20 squeezes, all 128 ways to protect parts, 20,000 damaged
   links, a link from the first release, every place a link can be cut, and copying.
 - `node tools/browser.mjs [minutes]`: headless Chrome writes a loop with keys only, then plays while keys and window
-  sizes keep changing, and reads Chrome's dropout counter. It also opens good, cut and newer links.
-- `swift tools/webkit.swift` (macOS): opens links in WebKit, the engine of Safari. It does not play sound.
+  sizes keep changing, and reads Chrome's dropout counter. It also opens good, cut and newer links,
+  and uses the page as a phone: finger taps and drags, sound suspended, sound lost for good.
+- `swift tools/webkit.swift` (macOS): opens links in WebKit, the engine of Safari. It also plays, silently, and checks that the
+  acid core runs there.
 
 ## Risks
 

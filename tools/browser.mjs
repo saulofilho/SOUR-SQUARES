@@ -78,6 +78,21 @@ try {
   ok(undone && [...hosts].join() === `127.0.0.1:${web}`, "fonts are ours; nothing is fetched from elsewhere");
   if (process.argv[3]) writeFileSync(process.argv[3], Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64"));
 
+  // A phone: 390 px, touch. Then the ways a phone takes the sound away.
+  await cdp("Emulation.setTouchEmulationEnabled", {enabled:true, maxTouchPoints:5}); await cdp("Emulation.setDeviceMetricsOverride", {width:390, height:800, deviceScaleFactor:2, mobile:true}); await goto("?phone");
+  const small = "[...document.querySelectorAll('button,input,select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.width < 44 || r.height < 44); }).map(e => (e.id || e.className || e.textContent) + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height)).slice(0, 4).join()";
+  for (const [w, h] of [[360, 740], [390, 800], [844, 390], [820, 1180]]){ await cdp("Emulation.setDeviceMetricsOverride", {width:w, height:h, deviceScaleFactor:2, mobile:true}); await wait(150); const s = await run(small), wide = await run("document.documentElement.scrollWidth - innerWidth"); ok(s === "" && wide <= 0, `${w} x ${h}: nothing under 44 px, nothing wider than the screen${s && ": " + s}`); }
+  await cdp("Emulation.setDeviceMetricsOverride", {width:390, height:800, deviceScaleFactor:2, mobile:true}); await wait(150);
+  const at = async (sel, dx = 0, dy = 0) => { const [x, y] = await run(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({block:"center"}); const r = e.getBoundingClientRect(); return [r.x + r.width/2, r.y + r.height/2]; })()`); await cdp("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[{x, y}]}); if (dx || dy) for (let i = 1; i <= 8; i++) await cdp("Input.dispatchTouchEvent", {type:"touchMove", touchPoints:[{x: x + dx*i/8, y: y + dy*i/8}]}); await cdp("Input.dispatchTouchEvent", {type:"touchEnd", touchPoints:[]}); await wait(400); };
+  const was = await run("sour.pack()"); await at('[data-grid=line][data-x="1"][data-y="3"]'); ok(await run("sour.store.past.at(-1).label").then(l => l.startsWith("step 2")), "a tap on a square changes it"); await run("document.getElementById('undo').click()"); ok(await run("sour.pack()") === was, "and undo works");
+  const k0 = await run("sour.store.piece.k.res"); await at("#k-res", -80); ok(await run("sour.store.piece.k.res") < k0 - .2, "a finger sideways turns a control"); const k1 = await run("sour.store.piece.k.res"), y1 = await run("scrollY"); await at("#k-res", 0, -150); ok(await run("sour.store.piece.k.res") === k1 && await run("scrollY") !== y1, "a finger upwards scrolls and leaves it alone");
+  await at("#play"); await wait(1200); ok(await run("sour.sound.playing && sour.sound.ctx.state === 'running'"), "a tap on Play plays");
+  await run("sour.sound.ctx.suspend()"); await wait(1500); ok(await run("sour.sound.playing && sour.sound.ctx.state === 'running'"), "sound taken away for a moment comes back by itself");
+  await run("(() => { const c = sour.sound.ctx; c.resume = () => new Promise(() => {}); c.suspend(); })()"); await wait(2400); ok(await run("!sour.sound.playing && document.getElementById('play').textContent === 'Play' && document.getElementById('say').textContent.includes('Press play')"), "taken away for good, the page says so");
+  await at("#play"); await wait(1200); ok(await run("sour.sound.playing && sour.sound.ctx.state === 'running' && document.querySelectorAll('.now').length === 8"), "and Play starts a new one");
+  await at("#play"); await wait(4600); ok(await run("sour.sound.ctx.state === 'suspended'"), "stopped, the audio thread sleeps"); await at("#play"); await wait(800); ok(await run("sour.sound.playing && sour.sound.ctx.state === 'running'"), "and wakes on Play");
+  await cdp("Emulation.setTouchEmulationEnabled", {enabled:false}); await size(1280, 800); await goto(""); await run("document.activeElement.blur()");
+
   // The long run.
   await run("document.activeElement.blur()"); await key(" "); await wait(1500); await run("sour.sound.ctx.playbackStats?.resetLatency?.()");
   const count = () => run("sour.sound.ctx.playbackStats?.underrunEvents ?? -1"), first = await count(), t0 = Date.now(), when = [];

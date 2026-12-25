@@ -123,4 +123,12 @@ a{color:inherit}
   .knobs{grid-template-columns:repeat(2,1fr)}.knobs label{aspect-ratio:1.5}
   .row{display:block;padding-block:48px}.row>*+*{margin-top:32px}
 }
+/* fingers: nothing under 44 px, no text selection from a long press, no zoom when a menu opens (16 px letters) */
+@media(pointer:coarse){
+  button,.knobs{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  .bpm input,.say select,.mutes select,.eu input{min-height:44px}
+  .say select{font-size:16px;min-width:64px}
+  .mutes label{padding-left:12px}
+  .drums button{height:max(calc(var(--q)*.56),44px)}
+}
 @media(prefers-reduced-motion:reduce){.lemon:active svg{transform:none}}

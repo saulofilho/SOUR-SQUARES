@@ -38,13 +38,27 @@ async function toggle(){
   if (toggling) return; toggling = true;
   try {
     if (sound.playing) sound.stop();
-    else { if (!sound.node) say("Starting the sound."); await sound.ready(store.piece, cur, mute); sound.play(); say("Playing."); }
+    else { if (!sound.node) say("Starting the sound."); await sound.ready(store.piece, cur, mute); sound.play(); say("Playing."); check(); }
   } catch (e){ say(`No sound: ${e.message}. Press play to try again.`); }
   toggling = false;
   if (!sound.playing){ if (sound.node) say("Stopped."); light(null); }
-  $("play").textContent = sound.playing ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", sound.playing);
+  showPlay();
 }
-sound.onerror = () => { sound.playing = false; sound.starting = null; sound.node = null; light(null); $("play").textContent = "Play"; $("play").setAttribute("aria-pressed", false); say("The sound broke. Press play to start it again."); };
+function showPlay(){ $("play").textContent = sound.playing ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", sound.playing); stayLit(); }
+function silenced(why){ queued = null; light(null); draw(); showPlay(); say(why); }
+sound.onerror = () => { sound.drop(); silenced("The sound broke. Press play to start it again."); };
+// Coming back from another app, a call or the lock screen: is the sound really there?
+async function check(){ if (!document.hidden && !await sound.wake()) silenced("Your device stopped the sound. Press play."); }
+sound.onhalt = check; addEventListener("pageshow", check);
+document.addEventListener("visibilitychange", () => { if (!document.hidden){ check(); stayLit(); } });
+// On a phone the screen stays on while it plays: a locked iPhone goes quiet.
+let lock = null;
+async function stayLit(){
+  const want = sound.playing && !document.hidden && matchMedia("(pointer:coarse)").matches;
+  if (!want){ lock?.release().catch(() => {}); lock = null; return; }
+  if (lock && !lock.released) return;
+  try { const l = await navigator.wakeLock?.request("screen"); if (sound.playing) lock = l; else l?.release(); } catch { /* low battery: let it sleep */ }
+}
 sound.onswitch = i => { cur = i; queued = null; draw(); save(); };
 const ABCD = "ABCD";
 function slot(i){
