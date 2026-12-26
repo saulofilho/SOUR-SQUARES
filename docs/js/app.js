@@ -44,7 +44,12 @@ async function toggle(){
   if (toggling) return; toggling = true;
   try {
     if (sound.playing){ sound.stop(); clock.stop(); }
-    else { if (!sound.node) say("Starting the sound."); await sound.ready(store.piece, cur, mute); const t = await sound.play(clock.out ? .15 : 0); if (sound.playing) clock.start(t, store.piece.bpm, wall); say("Playing."); check(); }
+    else {
+      if (!sound.node) say("Starting the sound.");
+      await sound.ready(store.piece, cur, mute);
+      sound.mute(mute); sound.sync(store.piece, [cur]); sound.queue(store.piece, cur);  // hands may have moved while it loaded
+      const t = await sound.play(clock.out ? .15 : 0); if (sound.playing) clock.start(t, store.piece.bpm, wall); say("Playing."); check();
+    }
   } catch (e){ say(`No sound: ${e.message}. Press play to try again.`); }
   toggling = false;
   if (!sound.playing){ if (sound.node) say("Stopped."); light(null); }
@@ -65,7 +70,7 @@ async function stayLit(){
   if (lock && !lock.released) return;
   try { const l = await navigator.wakeLock?.request("screen"); if (sound.playing) lock = l; else l?.release(); } catch { /* low battery: let it sleep */ }
 }
-sound.onswitch = i => { cur = i; queued = null; draw(); save(); };
+sound.onswitch = i => { if (i === cur) return; cur = i; if (queued === i) queued = null; draw(); save(); };  // an echo of what the page did itself must not wipe a letter that waits
 const ABCD = "ABCD";
 function slot(i){
   if (copying !== null){ copyTo(i); return; }

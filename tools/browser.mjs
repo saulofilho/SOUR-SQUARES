@@ -71,6 +71,14 @@ try {
   await key("2"); await wait(2200); ok(await run("sour.cur === 1"), "2 switches the pattern on the bar"); await key("1"); await wait(2200);
   await key("m"); const before = await run("sour.pack()"); await cdp("Page.reload"); await wait(1500);
   ok(await run("sour.pack()") === before, "a reload right after a change finds the same piece");
+
+  // A slow connection: letters, mutes and squares pressed while the sound loads must be what then plays.
+  await run(`(() => { const f = window.fetch; window.fetch = async (...a) => { await new Promise(r => setTimeout(r, 700)); return f(...a); }; window.told = []; const post = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function(m, ...o){ told.push(structuredClone({type:m.type, id:m.id, p:m.p, m:m.m})); return post.call(this, m, ...o); }; })()`);
+  await key(" "); await wait(100); await key("3"); await key("d"); await key("x"); await key("a"); await wait(1500);
+  ok(await run(`(() => { const before = told.slice(0, told.findIndex(t => t.type === "play")), p = before.findLast(t => t.p), m = before.findLast(t => t.type === "mute"); return sour.sound.playing && sour.cur === 2 && p.id === 2 && JSON.stringify(p.p.drums) === JSON.stringify(sour.store.piece.pats[2].drums) && m.m[0] === true; })()`), "what is pressed while the sound loads is what plays"); await key("x");
+  // Letters pressed while the sound sleeps, and another right after Play: the page and the sound must agree.
+  await run("document.activeElement.blur()"); await key(" "); await key("1"); await wait(4600); await key("2"); await key(" "); await wait(5); await key("3"); await wait(250); const wants = await run("document.querySelectorAll('.queued').length"); await wait(2200);
+  ok(wants === 1 && await run("sour.cur") === 2, "a letter pressed right after Play still waits, and comes in on the bar"); await key(" ");
   }
 
   if (part === "links"){
