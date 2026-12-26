@@ -4,7 +4,8 @@ import { PARTS, squeeze, tell } from "./lemon.js";
 import { Clock } from "./clock.js";
 import { Pad } from "./pad.js";
 import { Sound } from "./audio.js";
-import { drawLemon, drawWave } from "./pictures.js";
+import { STARTERS } from "./starters.js";
+import { drawLemon, drawWave, smallPattern } from "./pictures.js";
 import { wavName } from "./render.js";
 const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
 const SAVED = "sour-squares", KEPT = "sour-squares-protected";
@@ -156,6 +157,14 @@ const knobs = KNOBS.map(k => {
   };
 });
 
+/* ---------- the starters ---------- */
+const starterText = STARTERS.map(([, p]) => JSON.stringify(p));
+const starterBtns = STARTERS.map(([name, p], i) => {
+  const b = document.createElement("button"); b.innerHTML = `${smallPattern(p)}<span>${name}</span>`;
+  b.onclick = () => { const done = editNow(`start from ${name}`, q => Object.assign(q, JSON.parse(starterText[i]))); say(done ? `${name}, on pattern ${ABCD[cur]}. Undo brings the old one back.` : `This is ${name}.`); };
+  $("starters").append(b); return b;
+});
+
 /* ---------- the ring ---------- */
 function ring(){
   const n = +$("en").value; $("ek").max = n; $("er").max = n - 1;
@@ -197,6 +206,7 @@ function draw(){
   all(".slot").forEach((b, i) => { b.setAttribute("aria-pressed", i === cur); b.classList.toggle("queued", i === queued); b.classList.toggle("target", copying !== null && i !== copying);
     b.setAttribute("aria-label", copying !== null && i !== copying ? `Copy ${ABCD[copying]} to ${ABCD[i]}` : `Pattern ${ABCD[i]}${i === queued ? ", next" : ""}`); });
   $("copy").setAttribute("aria-pressed", copying !== null);
+  const text = JSON.stringify(p); starterBtns.forEach((b, i) => b.setAttribute("aria-pressed", text === starterText[i]));
   knobs.forEach(show => show());
   $("undo").disabled = !store.past.length; $("scale").value = piece.scale;
   if (document.activeElement !== $("bpm")) $("bpm").value = piece.bpm;
@@ -316,7 +326,7 @@ function squareKey(key, t){
 }
 const ANYWHERE = {
   " ": toggle, m: squeezeIt, z: undo, Z: redo, "1": () => slot(0), "2": () => slot(1), "3": () => slot(2), "4": () => slot(3),
-  w: saveWav, c: copy, escape: () => { if (copying !== null) copy(); }, l: home.line, d: home.drums, k: () => $("k-cut").focus(), e: () => $("ek").focus(),
+  t: () => starterBtns[0].focus(), w: saveWav, c: copy, escape: () => { if (copying !== null) copy(); }, l: home.line, d: home.drums, k: () => $("k-cut").focus(), e: () => $("ek").focus(),
   "-": () => tempo(store.piece.bpm - 1, "tempo key"), "=": () => tempo(store.piece.bpm + 1, "tempo key"), "+": () => tempo(store.piece.bpm + 1, "tempo key")};
 const REPEATS = new Set(["-", "=", "+"]);
 document.addEventListener("keydown", e => {

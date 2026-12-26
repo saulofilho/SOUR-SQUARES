@@ -62,4 +62,8 @@ let trips = 0; for (let i = 0; i < 2000; i++){ const p = firstPiece(); p.pats.fo
 ok(!trips, "2,000 made pieces come back from their link exactly");
 const c = new Store(firstPiece()), c0 = txt(c.piece); c.edit("copy", p => copyPattern(p, 0, 1)); ok(txt(c.piece.pats[0]) === txt(c.piece.pats[1]), "copy A to B"); c.edit("x", p => { clear(p.pats[1].line[0]); p.pats[1].drums[0][0] = 0; });
 ok(c.piece.pats[0].line[0].g === 1 && c.piece.pats[0].drums[0][0] === 2, "changing the copy leaves the first alone"); c.undo(); c.undo(); ok(txt(c.piece) === c0, "undo brings the old B back"); ok(!c.edit("copy", p => copyPattern(p, 2, 2)), "copying onto itself is nothing");
+
+const { STARTERS } = await import("../docs/js/starters.js"); ok(STARTERS.length === 12 && new Set(STARTERS.map(s => s[0])).size === 12 && new Set(STARTERS.map(s => txt(s[1]))).size === 12, "twelve starters, all different");
+ok(STARTERS.every(([, p]) => broken(p, 0) === 0 && p.line.length === 16 && p.drums.length === 6 && p.drums.every(l => l.length === 16)), "each is whole and breaks no rule");
+ok(STARTERS.every(([, p]) => { const q = firstPiece(); q.pats[1] = p; return txt(readLink("#" + pack(q, 1)).piece.pats[1]) === txt(p); }), "each survives a link");
 process.exit(bad ? 1 : 0);

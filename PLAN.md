@@ -90,7 +90,7 @@ state + undo + URL          <--  drums, pump, master : same thread, same clock
 | 4 (built) | Patterns and link: A to D, copy, URL format with version number, damaged links handled. Checked in Chrome and in WebKit; Firefox still to do | a link opens the same on Chrome, Safari and Firefox |
 | 5 (built, waits for real phones) | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
 | 6 (built, waits for real gear) | WAV export, gamepad, MIDI clock out | the WAV is identical to the offline render of the test |
-| 7 | Release: 12 starter patterns, README with GIFs, share image, Pages | live |
+| 7 (built, waits for the user's ear) | Release: 12 starter patterns, README with GIFs, share image, Pages | live |
 
 Phases 2, 3 and 4 do not depend on each other. Phase 5 can start once phase 1 is done.
 
@@ -133,6 +133,11 @@ By hand, on an iPhone and an Android, from the https address:
 3. Get a call, or start a video in another app, and come back.
 4. Leave it playing for two minutes without touching: the screen stays on, the sound has no gaps.
 5. Make a loop with a thumb: tap squares, turn controls sideways, scroll over them, copy A to B, send the link.
+
+## Starters
+
+Twelve patterns (`docs/js/starters.js`): the four the page opens with, and eight more. A starter replaces only the
+pattern you are on; tempo, scale and sound are shared by A to D, so it leaves them alone. All pass the lemon's rules.
 
 ## Taking it along
 

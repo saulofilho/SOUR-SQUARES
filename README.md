@@ -2,8 +2,18 @@
 
 A small acid groovebox in the browser. One acid line, six drums, one page. Press play, change a square.
 
+**Play it: <https://saulofilho.github.io/SOUR-SQUARES/>**
+
+![One bar playing: the lit column runs over red, yellow and black squares](docs/img/play.gif)
+
 The big blocks are the pattern: red is a note, yellow an accent, black a slide into the next step. Squeeze the lemon and
 three small things change; undo brings them back. Protect the parts you like and it leaves them alone.
+
+![Squeezing the lemon six times, then undoing it](docs/img/squeeze.gif)
+
+Twelve patterns are there to start from. One press puts one on the letter you are on; the tempo and the sound stay yours.
+
+![The twelve starters, one after another](docs/img/starters.gif)
 
 Link puts the whole piece in the address. Whoever opens it hears your loop, and keeps their own: undo brings it back.
 
@@ -22,7 +32,7 @@ Everything works without a mouse.
 | key | does |
 |---|---|
 | Space | play or stop |
-| L D K E | go to the line, the drums, the sound, the ring |
+| L D K T E | go to the line, the drums, the sound, the starters, the ring |
 | Arrows | move, or turn a control |
 | Enter | note, accent, slide, both, off |
 | A S | accent and slide on this step |
@@ -52,6 +62,7 @@ The page lists every button.
 |---|---|
 | `docs/js/state.js` | the piece, edits, undo, text form; knows nothing of the page or the sound |
 | `docs/js/lemon.js` | what the lemon may do, and the rules that keep a loop musical |
+| `docs/js/starters.js` | the twelve patterns to start from |
 | `docs/js/audio.js` | starts the sound and sends it what changed |
 | `docs/js/worklet.js` | the audio thread: acid core, drums, pattern switches |
 | `docs/js/render.js`, `render-worker.js` | the same audio code, run fast, for the WAV |
@@ -62,6 +73,7 @@ The page lists every button.
 | `docs/moodboard/` | the first sketch |
 
 `npm test` checks the rules and the sound without a browser. `npm run test:browser` uses the page in
-headless Chrome, then plays for ten minutes and counts dropouts. `swift tools/webkit.swift` opens links in WebKit. The plan is in [PLAN.md](PLAN.md).
+headless Chrome, then plays for ten minutes and counts dropouts. `node tools/shots.mjs` makes the pictures
+above and the share image. `swift tools/webkit.swift` opens links in WebKit. The plan is in [PLAN.md](PLAN.md).
 
 Fonts: Tiny5 and DM Mono, SIL Open Font License (texts in `docs/fonts/`).

@@ -6,6 +6,16 @@
 <title>Sour Squares</title>
 <meta name="description" content="A small acid groovebox. One acid line, six drums, one page. Press play, change a square.">
 <link rel="icon" href="favicon.svg">
+<link rel="canonical" href="https://saulofilho.github.io/SOUR-SQUARES/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sour Squares">
+<meta property="og:description" content="A small acid groovebox. One acid line, six drums, one page.">
+<meta property="og:url" content="https://saulofilho.github.io/SOUR-SQUARES/">
+<meta property="og:image" content="https://saulofilho.github.io/SOUR-SQUARES/img/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Red, yellow and black squares on a pale grid, a sour pixel lemon, and the words Sour Squares">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/tiny5.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css">
 </head>
@@ -41,6 +51,11 @@
 </section>
 
 <section class="knobs" id="knobs" aria-label="Sound"></section>
+
+<section class="starts" aria-label="Starters">
+  <div class="txt"><h2>Start from another.</h2><p>Twelve patterns. One press puts it on the letter you are on. The tempo and the sound stay yours.</p></div>
+  <div class="starters" id="starters"></div>
+</section>
 
 <section class="row">
   <div class="w6"><svg id="ring" viewBox="0 0 480 480" role="img" aria-label="Euclid ring"></svg></div>
@@ -81,7 +96,7 @@
   <div class="w10 txt">
     <dl class="keys">
       <dt>Space</dt><dd>play or stop</dd>
-      <dt>L D K E</dt><dd>go to the line, the drums, the sound, the ring</dd>
+      <dt>L D K T E</dt><dd>go to the line, the drums, the sound, the starters, the ring</dd>
       <dt>Arrows</dt><dd>move, or turn a control</dd>
       <dt>Enter</dt><dd>note, accent, slide, both, off</dd>
       <dt>A S</dt><dd>accent and slide on this step</dd>

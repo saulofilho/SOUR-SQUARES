@@ -7,6 +7,13 @@ export function drawLemon(el, sour){
   const face = (sour ? SOUR : CALM).map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1"/>`);
   el.innerHTML = `<svg viewBox="0 0 16 13" aria-hidden="true">${body.join("")}${face.join("")}</svg>`;
 }
+// A pattern in small: 16 x 8 for the line, 16 x 6 for the drums, in the colours of the page.
+export function smallPattern(p){
+  const box = (x, y, fill) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill}"/>`, RED = "#E8321E", SOUR = "#E6FF2A";
+  const line = p.line.map((s, x) => !s.g ? "" : box(x, 7 - s.d, s.a ? SOUR : s.s ? "#000" : RED) + (s.a && s.s ? `<path d="M${x + 1} ${7 - s.d}v1h-1z"/>` : ""));
+  const drums = p.drums.flatMap((l, k) => l.map((v, x) => v && x < p.len[k] ? box(x, 8 + k, v === 2 ? SOUR : "#fff") : ""));
+  return `<svg viewBox="0 0 16 14" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 8h16v6H0z"/>${line.join("")}${drums.join("")}</svg>`;
+}
 // The real sound of the line, about one period of the note. square: the button it sits on, or null.
 export function drawWave(canvas, square, step, scope, rate, semis){
   const show = !!(square?.offsetWidth && scope); if (canvas.hidden === show) canvas.hidden = !show;
