@@ -55,7 +55,7 @@ they are the sequencer.
 | Squeeze | makes three small changes that keep the loop musical; any part can be protected; undo brings them back |
 | Patterns | A B C D; a switch waits for the bar; copy one onto another |
 | Link | the whole piece fits in the URL; no server |
-| Export | WAV of 1 to 8 loops |
+| Export | WAV of the current pattern: 1, 2, 4 or 8 bars, 48 kHz, 16 bits, stereo |
 | Playing it | mouse, touch, computer keyboard, gamepad; MIDI clock out where the browser has Web MIDI |
 
 Not in 1.0: song mode, samples, more synths, recording, accounts, themes.
@@ -89,7 +89,7 @@ state + undo + URL          <--  drums, pump, master : same thread, same clock
 | 3 (done) | Euclid and squeeze: lane lengths, protected parts (the kick is, at first), musical rules | 20 squeezes in a row stay musical and all undo |
 | 4 (built) | Patterns and link: A to D, copy, URL format with version number, damaged links handled. Checked in Chrome and in WebKit; Firefox still to do | a link opens the same on Chrome, Safari and Firefox |
 | 5 (built, waits for real phones) | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
-| 6 | WAV export, gamepad, MIDI clock out | the WAV is identical to the offline render of the test |
+| 6 (built, waits for real gear) | WAV export, gamepad, MIDI clock out | the WAV is identical to the offline render of the test |
 | 7 | Release: 12 starter patterns, README with GIFs, share image, Pages | live |
 
 Phases 2, 3 and 4 do not depend on each other. Phase 5 can start once phase 1 is done.
@@ -134,6 +134,18 @@ By hand, on an iPhone and an Android, from the https address:
 4. Leave it playing for two minutes without touching: the screen stays on, the sound has no gaps.
 5. Make a loop with a thumb: tap squares, turn controls sideways, scroll over them, copy A to B, send the link.
 
+## Taking it along
+
+- **WAV:** `render.js` runs the live audio code (`worklet.js`) in a worker, faster than real time. The loop is played
+  twice and the second time is kept, so it starts with the echo of its own end; the last 5 ms fade into what came
+  before the start. Drum lanes that do not fit the bar start again at the seam.
+- **MIDI clock:** 24 ticks a beat, Start and Stop. Ticks go out up to two steps ahead with time stamps. Play waits a
+  moment while the clock is on, until the sound card reports a steady delay. A box chosen while playing joins on the next
+  bar. No Web MIDI in Safari, so no clock there.
+- **Controller:** standard layout, read once a picture. Browsers want one click or key before the first sound.
+
+By hand: a real drum machine on the clock for five minutes, and a real controller.
+
 ## Tests
 
 - `node tools/check.mjs` runs the real worklet without a browser: drums land within 16 samples of their step, lane
@@ -141,11 +153,14 @@ By hand, on an iPhone and an Android, from the https address:
 - `node tools/drums.mjs`: each drum alone: level as the ear weighs it, accent, no click when hit again, choke.
 - `node tools/state.mjs`: edits, undo and redo, Euclid rings, 300 runs of 20 squeezes, all 128 ways to protect parts, 20,000 damaged
   links, a link from the first release, every place a link can be cut, and copying.
-- `node tools/browser.mjs [minutes]`: headless Chrome writes a loop with keys only, then plays while keys and window
+- `node tools/out.mjs`: the WAV (exact length, no click at the seam, sample for sample what plays live, a fixed
+  fingerprint), the clock with uneven readings, the controller.
+- `node tools/browser.mjs [minutes]`: four parts at the same time, then the long run alone. Headless Chrome writes a loop with keys only, then plays while keys and window
   sizes keep changing, and reads Chrome's dropout counter. It also opens good, cut and newer links,
-  and uses the page as a phone: finger taps and drags, sound suspended, sound lost for good.
+  and uses the page as a phone: finger taps and drags, sound suspended, sound lost for good. A pretend
+  MIDI box and a pretend controller stand in for real ones.
 - `swift tools/webkit.swift` (macOS): opens links in WebKit, the engine of Safari. It also plays, silently, and checks that the
-  acid core runs there.
+  acid core runs there and saves the same WAV, byte for byte.
 
 ## Risks
 

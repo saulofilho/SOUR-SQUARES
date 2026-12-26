@@ -1,12 +1,12 @@
 // SOUR SQUARES sound, seen from the page: starts the worklet and turns the piece into messages.
-import { KNOBS, SCALES, real } from "./state.js";
+import { KNOBS } from "./state.js";
+import { everything, knob, param, wire } from "./wire.js";
 const here = u => new URL(u, import.meta.url);
 const get = async (u, how) => { const r = await fetch(here(u)); if (!r.ok) throw new Error(`${u} ${r.status}`); return r[how](); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const wire = (piece, i) => { const p = piece.pats[i]; return {line: p.line.map(s => ({n: SCALES[piece.scale][s.d], g: s.g, a: s.a, s: s.s})), drums: p.drums, len: p.len}; };
 
 export class Sound {
-  constructor(){ this.ctx = null; this.node = null; this.playing = false; this.events = []; this.scope = null; this.onswitch = null; this.onerror = null; this.onhalt = null; this.waking = false; this.rest = 0; this.starting = null; this.sent = {}; }
+  constructor(){ this.ctx = null; this.node = null; this.playing = false; this.events = []; this.scope = null; this.onswitch = null; this.onerror = null; this.onhalt = null; this.onstep = null; this.waking = false; this.rest = 0; this.starting = null; this.sent = {}; }
   // Call inside a click or key press: Safari only opens sound there.
   ready(piece, cur, mute){
     return this.starting ||= this.#start(piece, cur, mute).catch(e => { this.starting = null; this.node = null; this.ctx?.close(); throw e; });
@@ -21,30 +21,43 @@ export class Sound {
     const node = this.node = new AudioWorkletNode(ctx, "sour-squares", {numberOfInputs:0, outputChannelCount:[2]});
     node.port.onmessage = ({data: m}) => {
       if (m.type !== "tele") return;
-      this.scope = m.scope; this.events.push(...m.steps);
+      this.scope = m.scope; this.events.push(...m.steps); if (this.playing) m.steps.forEach(s => this.onstep?.(s.n, s.t));
       if (this.events.length > 64) this.events.splice(0, this.events.length - 64);  // a hidden tab draws nothing
       if (m.switched != null) this.onswitch?.(m.switched);
     };
     node.onprocessorerror = () => this.onerror?.();
     node.connect(ctx.destination);
     this.#post({type:"init", bytes});
-    for (const [id, v] of [["send.type", 1], ["send.a", .4], ["send.b", .45], ["send.tone", .45], ["amp.volume", .8]]) this.#param(id, v);  // echo: dotted eighths
-    this.mute(mute); this.sync(piece, [cur]);
+    everything(ids, piece, cur, mute).forEach(m => this.#post(m)); this.sync(piece, [cur]);
   }
   #post(m){ this.node?.port.postMessage(m); }
-  #param(id, v){ this.#post({type:"param", i:this.ids.indexOf(id), v}); }
   // Send what changed: controls, tempo, and the patterns that matter now (sounding and queued).
   sync(piece, ids){
     if (!this.node) return;
     const once = (key, v, send) => { if (this.sent[key] !== v){ this.sent[key] = v; send(); } };
-    once("bpm", piece.bpm, () => this.#param("seq.tempo", piece.bpm));
-    for (const k of KNOBS){ const v = real(k, piece.k[k[0]]); once(k[0], v, () => k[2] ? this.#param(k[2], v) : this.#post({type:"pump", v})); }
+    once("bpm", piece.bpm, () => this.#post(param(this.ids, "seq.tempo", piece.bpm)));
+    for (const k of KNOBS){ const u = piece.k[k[0]]; once(k[0], u, () => this.#post(knob(this.ids, k, u))); }
     for (const id of ids){ const p = wire(piece, id); once("p" + id, JSON.stringify(p), () => this.#post({type:"pattern", p, id})); }
   }
   queue(piece, id){ const p = wire(piece, id); this.sent["p" + id] = JSON.stringify(p); this.#post({type:"queue", p, id}); }
   unqueue(){ this.#post({type:"unqueue"}); }
   mute(m){ this.#post({type:"mute", m}); }
-  play(){ clearTimeout(this.rest); this.playing = true; this.events = []; this.ctx.resume(); this.#post({type:"play"}); }
+  // lead: seconds from now. Gives back when the first step will sound, on the audio clock.
+  async play(lead = 0){
+    const {ctx} = this; clearTimeout(this.rest); this.playing = true; this.events = [];
+    const awake = ctx.resume(); if (!lead){ this.#post({type:"play"}); return 0; }
+    await Promise.race([awake.catch(() => {}), wait(500)]);
+    // A sound card that just woke reports its delay wrongly at first: wait until three readings agree, at most a second.
+    for (let i = 0, same = 0, was = this.wall(0); i < 20 && same < 3; i++){ await wait(50); const is = this.wall(0); same = Math.abs(is - was) < 5 && ctx.currentTime > .1 ? same + 1 : 0; was = is; }
+    const block = 128/ctx.sampleRate, at = Math.ceil((ctx.currentTime + lead)/block)*block;
+    if (this.playing) this.#post({type:"play", at});
+    return at;
+  }
+  wall(t){  // audio time in seconds, as heard, to performance.now() milliseconds
+    const {ctx} = this, plain = performance.now() + (t - ctx.currentTime + (ctx.outputLatency || 0))*1000, s = ctx.getOutputTimestamp?.();
+    const fine = s?.contextTime > 0 ? s.performanceTime + (t - s.contextTime)*1000 : NaN;
+    return Math.abs(fine - plain) < 100 ? fine : plain;  // the fine reading can be stale after a pause
+  }
   stop(){  // the echo rings out, then the audio thread sleeps: a silent page should not drain a phone
     this.playing = false; this.events = []; this.#post({type:"stop"});
     clearTimeout(this.rest); this.rest = setTimeout(() => { if (!this.playing) this.ctx?.suspend(); }, 4000);

@@ -1,8 +1,11 @@
 // SOUR SQUARES page: draws the piece, listens to hands and keys. Rules live in state.js, sound in audio.js.
 import { KNOBS, LANES, SCALES, Store, clamp, clear, copyPattern, euclid, firstPiece, kind, mark, noteName, pack, press, readLink, real, setLength, unpack, writeEuclid } from "./state.js";
 import { PARTS, squeeze, tell } from "./lemon.js";
+import { Clock } from "./clock.js";
+import { Pad } from "./pad.js";
 import { Sound } from "./audio.js";
 import { drawLemon, drawWave } from "./pictures.js";
+import { wavName } from "./render.js";
 const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
 const SAVED = "sour-squares", KEPT = "sour-squares-protected";
 const saved = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -33,19 +36,21 @@ const edit = (label, change, tag) => store.edit(label, change, tag);
 const editNow = (label, change, tag) => { const i = cur; return edit(`${label}, pattern ${"ABCD"[i]}`, p => change(p.pats[i]), tag); };
 
 /* ---------- playing ---------- */
+const clock = new Clock(), wall = t => sound.wall(t);
+sound.onstep = (n, t) => clock.step(n, t, store.piece.bpm, wall);
 let toggling = false;
 async function toggle(){
   if (toggling) return; toggling = true;
   try {
-    if (sound.playing) sound.stop();
-    else { if (!sound.node) say("Starting the sound."); await sound.ready(store.piece, cur, mute); sound.play(); say("Playing."); check(); }
+    if (sound.playing){ sound.stop(); clock.stop(); }
+    else { if (!sound.node) say("Starting the sound."); await sound.ready(store.piece, cur, mute); const t = await sound.play(clock.out ? .15 : 0); if (sound.playing) clock.start(t, store.piece.bpm, wall); say("Playing."); check(); }
   } catch (e){ say(`No sound: ${e.message}. Press play to try again.`); }
   toggling = false;
   if (!sound.playing){ if (sound.node) say("Stopped."); light(null); }
   showPlay();
 }
 function showPlay(){ $("play").textContent = sound.playing ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", sound.playing); stayLit(); }
-function silenced(why){ queued = null; light(null); draw(); showPlay(); say(why); }
+function silenced(why){ clock.stop(); queued = null; light(null); draw(); showPlay(); say(why); }
 sound.onerror = () => { sound.drop(); silenced("The sound broke. Press play to start it again."); };
 // Coming back from another app, a call or the lock screen: is the sound really there?
 async function check(){ if (!document.hidden && !await sound.wake()) silenced("Your device stopped the sound. Press play."); }
@@ -125,10 +130,11 @@ const lengths = LANES.map((n, k) => {
 });
 
 const half = h => { document.body.dataset.half = h; all("[data-h]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.h === h)); };
-function goTo(name, x, y){ half(x < 8 ? 0 : 1); document.querySelector(`[data-grid="${name}"][data-x="${x}"][data-y="${y}"]`).focus(); }
+function goTo(name, x, y){ half(x < 8 ? 0 : 1); document.querySelector(`[data-grid="${name}"][data-x="${x}"][data-y="${y}"]`).focus({focusVisible:true}); }
 const home = {line: () => goTo("line", 0, 7 - (now().line[0].g ? now().line[0].d : 0)), drums: () => goTo("drums", 0, 0)};
 
 /* ---------- controls ---------- */
+const turnKnob = {};  // by id: set 0..1
 const knobs = KNOBS.map(k => {
   const [id, label, , , , , unit] = k, el = document.createElement("label"), inp = document.createElement("input");
   el.innerHTML = '<span class="fill"></span><span class="tag"></span><span class="val px"></span>';
@@ -136,7 +142,7 @@ const knobs = KNOBS.map(k => {
   Object.assign(inp, {type:"range", min:0, max:100, step:1, id:"k-" + id}); inp.setAttribute("aria-label", label); el.append(inp); $("knobs").append(el);
   const text = () => { const u = store.piece.k[id], v = real(k, u); return unit === "s" ? v.toFixed(2) + " s" : unit ? Math.round(v) + " " + unit : String(Math.round(u*100)); };
   const set = (v, tag = id) => { v = Math.round(clamp(v, 0, 1)*100)/100; edit(label.toLowerCase(), p => p.k[id] = v, tag); say(`${label}: ${text()}.`); };
-  inp.oninput = () => set(inp.value/100);
+  inp.oninput = () => set(inp.value/100); turnKnob[id] = set;
   // Mouse: drag up or right. Touch: drag sideways, because up and down must still scroll the page.
   let from = null, drag = 0;
   inp.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); inp.focus({focusVisible:false}); from = [e.clientX - e.clientY, store.piece.k[id]]; drag++; inp.setPointerCapture(e.pointerId); });
@@ -207,6 +213,7 @@ function light(e){
   if (s.g && s.a) wince(170);
 }
 function frame(){
+  usePad(performance.now());
   if (sound.playing){ const e = sound.due(); if (e) light(e); }
   const s = col >= 0 ? now().line[col] : null, b = s?.g ? lineBtns[col][s.d] : null;
   drawWave($("wave"), b, s, sound.scope, sound.ctx?.sampleRate, s && SCALES[store.piece.scale][s.d]);
@@ -225,6 +232,64 @@ $("link").onclick = async () => {
   if (visiting === null) saveNow();
   try { await navigator.clipboard.writeText(location.href); say("Link copied. The whole piece is in it."); } catch { say("The link is in the address bar. Copy it from there."); }
 };
+/* ---------- take it along: WAV, MIDI clock ---------- */
+let making = false;
+function saveWav(){
+  if (making) return; making = true; $("wav").disabled = true;
+  const bars = +$("bars").value, job = {piece: structuredClone(store.piece), id: cur, mute: [...mute], bars};
+  say(`Making ${bars} bar${bars > 1 ? "s" : ""} of ${ABCD[cur]}.`);
+  const w = new Worker(new URL("render-worker.js", import.meta.url), {type:"module"});
+  const done = text => { w.terminate(); making = false; $("wav").disabled = false; say(text); };
+  w.onerror = e => done(`No file: ${e.message || "this browser cannot make it"}.`);
+  w.onmessage = ({data}) => {
+    if (data.error){ done(`No file: ${data.error}.`); return; }
+    const a = document.createElement("a"), url = URL.createObjectURL(new Blob([data.file], {type:"audio/wav"}));
+    a.href = url; a.download = wavName(job.piece, job.id, bars); a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    done(`Saved ${a.download}. It loops without a seam.`);
+  };
+  w.postMessage(job);
+}
+$("wav").onclick = saveWav;
+let midi = null;
+function listMidi(){
+  const outs = [...midi.outputs.values()].filter(o => o.state !== "disconnected"), had = clock.out?.id, sel = $("midi");
+  sel.replaceChildren(new Option(outs.length ? "off" : "nothing plugged in", ""), ...outs.map(o => new Option(o.name, o.id)));
+  if (outs.some(o => o.id === had)) sel.value = had; else if (had){ clock.use(null); say("MIDI unplugged."); }
+}
+$("midion").onclick = async () => {
+  try { midi = await navigator.requestMIDIAccess(); } catch { say("No MIDI: the browser said no."); return; }
+  $("midion").hidden = true; $("midibox").hidden = false; midi.onstatechange = listMidi; listMidi(); say("Choose where the clock goes.");
+};
+$("midi").onchange = () => { const o = midi.outputs.get($("midi").value) ?? null; clock.use(o); say(o ? `Clock to ${o.name}${sound.playing ? ", from the next bar" : ""}.` : "MIDI clock off."); };
+if (!navigator.requestMIDIAccess){ $("midion").disabled = true; $("midion").textContent = "Not in this browser"; }
+
+/* ---------- game controller ---------- */
+const pad = new Pad(), owed = [0, 0, 0, 0], STICKS = ["cut", "res", "env", "dec"];
+addEventListener("gamepadconnected", () => say("Controller found. Start plays, the arrows move."));
+addEventListener("pointerdown", () => document.body.classList.remove("pad"), true);
+function usePad(t){
+  const got = pad.read([...(navigator.getGamepads?.() ?? [])].find(p => p?.connected), t); if (!got) return;
+  if (got.did.length) document.body.classList.add("pad");
+  got.did.forEach(padDo);
+  got.turn.forEach((v, i) => {  // controls move in hundredths; keep what is left over
+    owed[i] = v ? owed[i] + v : 0; const whole = Math.trunc(owed[i]*100)/100;
+    if (whole){ owed[i] -= whole; turnKnob[STICKS[i]](store.piece.k[STICKS[i]] + whole, "stick " + STICKS[i]); }
+  });
+}
+function padDo(did){
+  if (did === "play"){
+    if (!sound.node && navigator.userActivation && !navigator.userActivation.hasBeenActive) say("Browsers want one click or key first. Click the page, then Start.");
+    else toggle();
+    return;
+  }
+  if (did === "undo"){ undo(); return; }
+  if (did === "squeeze"){ squeezeIt(); return; }
+  if (did === "before" || did === "after"){ slot(((queued ?? cur) + (did === "after" ? 1 : 3)) % 4); return; }
+  const t = document.activeElement, on = t?.dataset?.grid; if (!on){ home.line(); return; }
+  if (did === "press") t.click();
+  else squareKey({empty:"delete", accent:"a", slide: on === "drums" ? "x" : "s"}[did] ?? did, t);
+}
+
 // Keys that belong to the square under the focus.
 function squareKey(key, t){
   const g = t.dataset.grid, x = +t.dataset.x, y = +t.dataset.y, rows = g === "line" ? 8 : LANES.length;
@@ -251,7 +316,7 @@ function squareKey(key, t){
 }
 const ANYWHERE = {
   " ": toggle, m: squeezeIt, z: undo, Z: redo, "1": () => slot(0), "2": () => slot(1), "3": () => slot(2), "4": () => slot(3),
-  c: copy, escape: () => { if (copying !== null) copy(); }, l: home.line, d: home.drums, k: () => $("k-cut").focus(), e: () => $("ek").focus(),
+  w: saveWav, c: copy, escape: () => { if (copying !== null) copy(); }, l: home.line, d: home.drums, k: () => $("k-cut").focus(), e: () => $("ek").focus(),
   "-": () => tempo(store.piece.bpm - 1, "tempo key"), "=": () => tempo(store.piece.bpm + 1, "tempo key"), "+": () => tempo(store.piece.bpm + 1, "tempo key")};
 const REPEATS = new Set(["-", "=", "+"]);
 document.addEventListener("keydown", e => {

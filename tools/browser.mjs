@@ -1,8 +1,17 @@
-// The check in a real browser: node tools/browser.mjs [minutes] [screenshot.png]
-// Makes a loop from nothing with the keyboard only, then keeps playing while keys, squeezes, switches and window sizes
-// change all the time, and reads Chrome's own dropout counter. Muted.
-import { spawn } from "node:child_process"; import { mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
-const minutes = +(process.argv[2] ?? 10), port = 9517, web = 9518, dir = mkdtempSync(join(tmpdir(), "sour-")), root = new URL("../docs/", import.meta.url).pathname;
+// The check in a real browser: node tools/browser.mjs [minutes]
+// Four parts run at the same time, each in its own Chrome: keys (a loop from nothing without a mouse), links (and copying),
+// phone (fingers, sound taken away), out (WAV, MIDI clock, controller). Then "long", alone: it plays for some minutes while
+// keys, squeezes, switches and window sizes change all the time, and reads Chrome's own dropout counter. Muted.
+// One part: node tools/browser.mjs keys. Only the long run: node tools/browser.mjs long 10.
+import { render, wav } from "../docs/js/render.js"; import { firstPiece } from "../docs/js/state.js";
+import { spawn } from "node:child_process"; import { mkdtempSync, readFileSync, rmSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+const PARTS = ["keys", "links", "phone", "out", "long"], part = PARTS.includes(process.argv[2]) ? process.argv[2] : null;
+if (!part){
+  const go = (...a) => new Promise(r => { let t = ""; const c = spawn(process.execPath, [process.argv[1], ...a]); c.stdout.on("data", d => t += d); c.stderr.on("data", d => t += d); c.on("close", code => { console.log(`${a[0]}\n${t}`); r(code); }); });
+  const codes = await Promise.all(PARTS.slice(0, 4).map(n => go(n))); codes.push(await go("long", process.argv[2] ?? "10"));
+  process.exit(codes.some(Boolean) ? 1 : 0);
+}
+const minutes = +(process.argv[3] ?? 10), port = 9520 + PARTS.indexOf(part)*2, web = port + 1, dir = mkdtempSync(join(tmpdir(), "sour-")), root = new URL("../docs/", import.meta.url).pathname;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const server = spawn("python3", ["-m", "http.server", String(web), "--bind", "127.0.0.1", "--directory", root], {stdio:"ignore"});
 const chrome = spawn(process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--no-first-run", `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, "about:blank"], {stdio:"ignore"});
@@ -29,6 +38,11 @@ try {
   await cdp("Runtime.enable"); await cdp("Network.enable"); await cdp("Page.enable"); await size(1280, 800);
   await cdp("Page.navigate", {url:`http://127.0.0.1:${web}/`}); await wait(1500);
 
+  const P = i => run(`JSON.stringify(sour.store.piece.pats[${i}])`), said = () => run("document.getElementById('say').textContent"), saved = () => run("localStorage.getItem('sour-squares')");
+  const goto = async h => { await cdp("Page.navigate", {url:"about:blank"}); await cdp("Page.navigate", {url:`http://127.0.0.1:${web}/${h}`}); await wait(900); };
+  const shift = async n => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", {type, key:"!@#$"[n-1], code:"Digit" + n, windowsVirtualKeyCode:48 + n, modifiers:8}); };
+
+  if (part === "keys"){
   // Empty pattern A, then write a loop: no mouse anywhere.
   await key("l"); for (let x = 0; x < 16; x++) await keys(["Delete", "ArrowRight"]);
   ok(await run("sour.pack().split('_')[5].startsWith('................~')"), "Delete and arrows empty the line");
@@ -57,11 +71,10 @@ try {
   await key("2"); await wait(2200); ok(await run("sour.cur === 1"), "2 switches the pattern on the bar"); await key("1"); await wait(2200);
   await key("m"); const before = await run("sour.pack()"); await cdp("Page.reload"); await wait(1500);
   ok(await run("sour.pack()") === before, "a reload right after a change finds the same piece");
+  }
 
+  if (part === "links"){
   // Copy between patterns, and links as people meet them.
-  const P = i => run(`JSON.stringify(sour.store.piece.pats[${i}])`), said = () => run("document.getElementById('say').textContent"), saved = () => run("localStorage.getItem('sour-squares')");
-  const goto = async h => { await cdp("Page.navigate", {url:"about:blank"}); await cdp("Page.navigate", {url:`http://127.0.0.1:${web}/${h}`}); await wait(900); };
-  const shift = async n => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", {type, key:"!@#$"[n-1], code:"Digit" + n, windowsVirtualKeyCode:48 + n, modifiers:8}); };
   const here = await run("sour.cur"), oldC = await P(2); await shift(3); ok(await P(2) === await P(here) && await P(2) !== oldC && await run("sour.cur") === here, "Shift 3 copies to C and stays: " + await said());
   await key("z"); ok(await P(2) === oldC, "Z brings the old C back");
   await run("document.getElementById('copy').click()"); const targets = await run("document.querySelectorAll('.target').length"); await run("document.querySelectorAll('.slot')[3].click()");
@@ -76,8 +89,9 @@ try {
   await goto("#2" + other.slice(1)); ok((await said()).includes("newer"), "a link from a newer version says so"); await goto("");
   const undone = await run("(() => { const s = document.styleSheets[0]; return document.fonts.check('20px Tiny5') && document.fonts.check('500 16px \"DM Mono\"'); })()");
   ok(undone && [...hosts].join() === `127.0.0.1:${web}`, "fonts are ours; nothing is fetched from elsewhere");
-  if (process.argv[3]) writeFileSync(process.argv[3], Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64"));
+  }
 
+  if (part === "phone"){
   // A phone: 390 px, touch. Then the ways a phone takes the sound away.
   await cdp("Emulation.setTouchEmulationEnabled", {enabled:true, maxTouchPoints:5}); await cdp("Emulation.setDeviceMetricsOverride", {width:390, height:800, deviceScaleFactor:2, mobile:true}); await goto("?phone");
   const small = "[...document.querySelectorAll('button,input,select')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.width < 44 || r.height < 44); }).map(e => (e.id || e.className || e.textContent) + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height)).slice(0, 4).join()";
@@ -91,8 +105,32 @@ try {
   await run("(() => { const c = sour.sound.ctx; c.resume = () => new Promise(() => {}); c.suspend(); })()"); await wait(2400); ok(await run("!sour.sound.playing && document.getElementById('play').textContent === 'Play' && document.getElementById('say').textContent.includes('Press play')"), "taken away for good, the page says so");
   await at("#play"); await wait(1200); ok(await run("sour.sound.playing && sour.sound.ctx.state === 'running' && document.querySelectorAll('.now').length === 8"), "and Play starts a new one");
   await at("#play"); await wait(4600); ok(await run("sour.sound.ctx.state === 'suspended'"), "stopped, the audio thread sleeps"); await at("#play"); await wait(800); ok(await run("sour.sound.playing && sour.sound.ctx.state === 'running'"), "and wakes on Play");
-  await cdp("Emulation.setTouchEmulationEnabled", {enabled:false}); await size(1280, 800); await goto(""); await run("document.activeElement.blur()");
+  }
 
+  if (part === "out"){
+  // WAV: the file the page saves, against the one Node makes.
+  await run("localStorage.clear()"); await cdp("Page.navigate", {url:"about:blank"}); await cdp("Page.addScriptToEvaluateOnNewDocument", {source:`
+    const url = URL.createObjectURL; URL.createObjectURL = b => { window.blob = b; return url.call(URL, b); };
+    window.midiSent = []; const out = {id:"x", name:"Test box", state:"connected", send:(b, at) => midiSent.push([b[0], at ?? performance.now()])}; window.midi = {outputs:new Map([["x", out]])}; navigator.requestMIDIAccess = async () => midi;
+    window.pads = []; navigator.getGamepads = () => pads;`});
+  await cdp("Page.setDownloadBehavior", {behavior:"allow", downloadPath:dir}); await goto("?out"); await run("document.getElementById('bars').value = '2'"); await key("w");
+  let file; for (let i = 0; i < 40 && !file; i++){ await wait(150); file = await run(`(async () => { if (!window.blob) return ""; const f = new Uint8Array(await blob.arrayBuffer()); let h = 2166136261; for (const b of f) h = Math.imul(h ^ b, 16777619); return [f.length, h >>> 0].join(); })()`); }
+  const mine = new Uint8Array(wav(await render({piece:firstPiece(), id:0, mute:Array(6).fill(false), bars:2}, {bytes:readFileSync(root + "wasm/acid-engineer.wasm"), ids:JSON.parse(readFileSync(root + "js/param-ids.json"))}))); let h = 2166136261; for (const b of mine) h = Math.imul(h ^ b, 16777619);
+  ok(file === [mine.length, h >>> 0].join(), `the page's WAV is byte for byte the one made in Node (${mine.length} bytes)`); ok((await said()).startsWith("Saved sour-squares-A-134bpm-2bars.wav"), "and it says so");
+  // MIDI clock, with a pretend machine on the other end.
+  await run("document.getElementById('midion').click()"); await wait(200); await run("(() => { const m = document.getElementById('midi'); m.value = 'x'; m.dispatchEvent(new Event('change')); })()"); await run("document.activeElement.blur()");
+  await run("(() => { const s = sour.sound, was = s.onstep; window.stepAt = []; s.onstep = (n, t) => { stepAt[n] = s.wall(t); was(n, t); }; })()");
+  await key(" "); await wait(4000); await key(" "); await wait(100);
+  const m = await run("({sent: midiSent, steps: stepAt})"), ticks = m.sent.filter(s => s[0] === 0xF8).map(s => s[1]), gap = 60000/134/24, off = m.steps.slice(4).map((t, i) => Math.abs(ticks[(i + 4)*6] - t)), begin = Math.abs(ticks[0] - m.steps[0]), uneven = Math.max(...ticks.slice(25).map((t, i) => Math.abs(t - ticks[i + 24] - gap)));
+  ok(m.sent[0][0] === 0xFA && m.sent.at(-1)[0] === 0xFC && m.steps.length > 25, `Start, ${ticks.length} ticks, Stop`); ok(begin < 12 && Math.max(...off) < 8 && uneven < 3, `the first tick is ${begin.toFixed(1)} ms from the first step, later ones within ${Math.max(...off).toFixed(1)} ms, gaps within ${uneven.toFixed(1)} ms`);
+  // A game controller, pretended too.
+  const hold = async (i, axes = [0,0,0,0], ms = 60) => { await run(`pads = [{index:0, connected:true, axes:${JSON.stringify(axes)}, buttons:Array.from({length:17}, (_, n) => ({pressed:n === ${i}, value:n === ${i} ? 1 : 0}))}]`); await wait(ms); await run("pads = [{...pads[0], axes:[0,0,0,0], buttons:pads[0].buttons.map(() => ({pressed:false, value:0}))}]"); await wait(60); };
+  await hold(-1); await hold(15); ok(await run("document.activeElement.dataset.grid === 'line' && document.body.classList.contains('pad')"), "an arrow on the controller goes to the line"); await hold(15); const x = await run("document.activeElement.dataset.x"); const s0 = await run("sour.pack()"); await hold(0);
+  ok(x === "1" && await run("sour.pack()") !== s0, "arrow moves, A changes the square"); await hold(8); ok(await run("sour.pack()") === s0, "Back undoes it"); await hold(5); ok(await run("sour.cur") === 1, "RB goes to the next pattern"); await hold(4);
+  const c0 = await run("sour.store.piece.k.cut"); await hold(-1, [1,0,0,0], 500); ok(await run("sour.store.piece.k.cut") > c0 + .15, "the left stick opens the cutoff"); await hold(9); await wait(900); ok(await run("sour.sound.playing"), "Start plays"); await hold(9); ok(await run("!sour.sound.playing"), "and stops"); await run("pads = []");
+  }
+
+  if (part === "long"){
   // The long run.
   await run("document.activeElement.blur()"); await key(" "); await wait(1500); await run("sour.sound.ctx.playbackStats?.resetLatency?.()");
   const count = () => run("sour.sound.ctx.playbackStats?.underrunEvents ?? -1"), first = await count(), t0 = Date.now(), when = [];
@@ -105,6 +143,7 @@ try {
   const s = await run("({...(sour.sound.ctx.playbackStats?.toJSON() ?? {}), playing: sour.sound.playing, state: sour.sound.ctx.state, waiting: sour.sound.events.length})");
   ok(s.playing && s.state === "running", `still playing after ${minutes} min and ${n} disturbances`);
   ok(s.underrunEvents === 0, `dropouts: ${s.underrunEvents} in ${Math.round(s.totalDuration)} s of sound${first > 0 ? `; ${first} while starting` : ""}${when.length ? "; " + when.join(", ") : ""}`); ok(!errors.length, "no errors" + (errors.length ? ": " + errors.join(" | ") : ""));
+  }
 } catch (e){ ok(false, String(e.stack)); }
 finally { chrome.kill(); server.kill(); await wait(500); rmSync(dir, {recursive:true, force:true}); }
 process.exit(bad ? 1 : 0);

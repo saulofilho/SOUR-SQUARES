@@ -56,6 +56,22 @@
   </div>
 </section>
 
+<section class="row take">
+  <div class="w6 txt">
+    <h2>Take it along.</h2>
+    <p>The WAV is the pattern you are on, with its mutes. The end runs into the start.</p>
+    <p>MIDI clock makes a drum machine or a synth keep time with this page.</p>
+  </div>
+  <div class="w10 txt">
+    <div class="eu">
+      <label>Bars <select id="bars"><option>1</option><option>2</option><option selected>4</option><option>8</option></select></label>
+      <button class="big" id="wav" title="W">Save WAV</button>
+      <button class="big" id="midion">Turn on MIDI clock</button>
+      <label id="midibox" hidden>Clock to <select id="midi"></select></label>
+    </div>
+  </div>
+</section>
+
 <section class="row black" id="keys">
   <div class="w6 txt">
     <h2>Keys.</h2>
@@ -78,7 +94,19 @@
       <dt>C</dt><dd>copy, then choose the letter; Esc to stop</dd>
       <dt>- =</dt><dd>slower, faster</dd>
       <dt>M</dt><dd>squeeze the lemon</dd>
+      <dt>W</dt><dd>save a WAV</dd>
       <dt>Z, Shift Z</dt><dd>undo, redo</dd>
+    </dl>
+    <h2 class="next">Controller.</h2>
+    <dl class="keys">
+      <dt>Start</dt><dd>play or stop</dd>
+      <dt>Arrows</dt><dd>move</dd>
+      <dt>A, B</dt><dd>note, accent, slide, both, off; empty this step</dd>
+      <dt>X, Y</dt><dd>accent; slide, or mute on a drum</dd>
+      <dt>LB, RB</dt><dd>pattern before, pattern after</dd>
+      <dt>RT, Back</dt><dd>squeeze the lemon, undo</dd>
+      <dt>Left stick</dt><dd>cutoff and reso</dd>
+      <dt>Right stick</dt><dd>envelope and decay</dd>
     </dl>
   </div>
 </section>

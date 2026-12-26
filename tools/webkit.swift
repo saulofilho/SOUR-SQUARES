@@ -35,6 +35,8 @@ Task { @MainActor in
   let heard = await js("const s = sour.sound, t = s.ctx?.currentTime; await new Promise(r => setTimeout(r, 300)); return [s.playing, s.ctx?.state, s.ctx?.currentTime > t, !!s.scope && s.scope.some(v => Math.abs(v) > .01), navigator.audioSession?.type, document.hidden ? 'hidden' : 'visible', document.getElementById('say').textContent].join(' ')")
   ok(heard.hasPrefix("true running true true playback"), "the acid core plays: " + heard)
   _ = await js("sour.sound.ctx.suspend()"); try? await Task.sleep(nanoseconds: 1_800_000_000); ok(await js("return sour.sound.playing + sour.sound.ctx.state") == "truerunning", "taken away, the sound comes back")
+  let file = await js("const u = URL.createObjectURL; let blob; URL.createObjectURL = b => { blob = b; return 'data:,'; }; HTMLAnchorElement.prototype.click = () => {}; localStorage.clear(); sour.sound.stop(); const m = await import('/js/state.js'); const p = sour.store.piece; Object.assign(p, m.firstPiece()); document.getElementById('bars').value = '2'; document.getElementById('wav').click(); for (let i = 0; i < 60 && !blob; i++) await new Promise(r => setTimeout(r, 100)); if (!blob) return document.getElementById('say').textContent; const f = new Uint8Array(await blob.arrayBuffer()); let h = 2166136261; for (const b of f) h = Math.imul(h ^ b, 16777619); return [f.length, h >>> 0].join();")
+  ok(file == "687804,2314827368", "the WAV is byte for byte the one Chrome and Node make: " + file)  // tools/out.mjs keeps the same number
   server.terminate(); exit(bad == 0 ? 0 : 1)
 }
 DispatchQueue.main.asyncAfter(deadline: .now() + 40) { print("FAIL took too long"); server.terminate(); exit(1) }

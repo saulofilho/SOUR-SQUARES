@@ -103,6 +103,15 @@ p{margin:0 0 1em;max-width:58ch}
 .eu label{display:grid;grid-template-columns:5.5em 1fr 2em;gap:12px;align-items:center;min-height:44px}
 .eu input{width:100%;accent-color:var(--red);height:28px}
 .eu select{grid-column:span 2;background:none;border:2px solid;padding:9px}
+.big{min-height:52px;border:2px solid;padding:0 20px;text-align:left}
+.big:not(:disabled):hover{background:var(--ink);color:var(--bg)}
+.big:disabled{color:var(--dim)}
+.take{border-top:4px solid}
+.next{margin-top:.8em}
+body.pad .line :focus{outline:4px solid var(--ink);outline-offset:-4px}
+body.pad .line .sl:focus{outline-color:var(--sour)}
+body.pad .line .acc.sl:focus{outline-color:var(--red)}
+body.pad .drums :focus{outline:4px solid var(--sour);outline-offset:-4px}
 ul{margin:0 0 1em;padding:0;list-style:none}
 li{border-top:2px solid;padding:11px 0}
 li:last-child{border-bottom:2px solid}

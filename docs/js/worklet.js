@@ -79,7 +79,7 @@ class SourSquares extends AudioWorkletProcessor {
   constructor(){
     super();
     this.x = null; this.wait = []; this.pat = null; this.id = null; this.next = null; this.mute = new Array(LANES).fill(false);
-    this.pump = .4; this.duck = 0; this.push = 0; this.count = 0; this.seen = 0; this.playing = false;
+    this.pump = .4; this.duck = 0; this.push = 0; this.count = 0; this.seen = 0; this.playing = false; this.startAt = null;
     this.steps = []; this.switched = null; this.blocks = 0;
     this.scope = new Float32Array(1024); this.sp = 0;
     this.drums = new Drums(sampleRate);
@@ -112,8 +112,8 @@ class SourSquares extends AudioWorkletProcessor {
       case "unqueue": this.next = null; this.arm(); break;
       case "mute": this.mute = m.m; break;
       case "pump": this.pump = m.v; break;
-      case "play": this.count = 0; this.playing = true; this.x.ae_play(); break;
-      case "stop": this.playing = false; this.x.ae_stop(); if (this.next){ this.become(this.next); this.arm(); } break;
+      case "play": this.count = 0; this.startAt = m.at ?? 0; break;  // at: on this second of the audio clock, so MIDI gear can start with us
+      case "stop": this.playing = false; this.startAt = null; this.x.ae_stop(); if (this.next){ this.become(this.next); this.arm(); } break;
     }
   }
   step(at){
@@ -130,6 +130,7 @@ class SourSquares extends AudioWorkletProcessor {
   process(_in, outs){
     const out = outs[0], x = this.x;
     if (!x || !out.length) return true;
+    if (this.startAt !== null && currentTime >= this.startAt - 1e-6){ this.startAt = null; this.playing = true; x.ae_play(); }
     const N = out[0].length, L = out[0], R = out[1] || out[0], rel = Math.exp(-1/(.12*sampleRate)), att = 1 - Math.exp(-1/(.002*sampleRate));
     for (let at = 0; at < N; at += SLICE){
       const n = Math.min(SLICE, N - at);

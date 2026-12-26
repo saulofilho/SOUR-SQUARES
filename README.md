@@ -35,7 +35,16 @@ Everything works without a mouse.
 | C | copy, then choose the letter; Esc to stop |
 | - = | slower, faster |
 | M | squeeze the lemon |
+| W | save a WAV |
 | Z, Shift Z | undo, redo |
+
+A game controller works too: Start plays, the arrows move, A presses, the sticks turn cutoff, reso, envelope and decay.
+The page lists every button.
+
+## Take it along
+
+- **Save WAV** makes 1, 2, 4 or 8 bars of the pattern you are on, with its mutes. The end runs into the start.
+- **MIDI clock** makes a drum machine or a synth keep time with the page, in browsers with Web MIDI (not Safari).
 
 ## Inside
 
@@ -45,11 +54,14 @@ Everything works without a mouse.
 | `docs/js/lemon.js` | what the lemon may do, and the rules that keep a loop musical |
 | `docs/js/audio.js` | starts the sound and sends it what changed |
 | `docs/js/worklet.js` | the audio thread: acid core, drums, pattern switches |
+| `docs/js/render.js`, `render-worker.js` | the same audio code, run fast, for the WAV |
+| `docs/js/clock.js`, `pad.js` | MIDI clock, game controller |
+| `docs/js/wire.js` | the piece as messages for the audio code |
 | `docs/js/app.js`, `pictures.js` | the page, the keys, the lemon and the wave |
 | `docs/wasm/acid-engineer.wasm` | the acid voice: the ACID ENGINEER core, built from its commit 68a96fe |
 | `docs/moodboard/` | the first sketch |
 
-`npm test` checks the rules and the sound without a browser. `npm run test:browser` writes a loop with keys only in
+`npm test` checks the rules and the sound without a browser. `npm run test:browser` uses the page in
 headless Chrome, then plays for ten minutes and counts dropouts. `swift tools/webkit.swift` opens links in WebKit. The plan is in [PLAN.md](PLAN.md).
 
 Fonts: Tiny5 and DM Mono, SIL Open Font License (texts in `docs/fonts/`).
