@@ -88,7 +88,7 @@ state + undo + URL          <--  drums, pump, master : same thread, same clock
 | 2 (done) | Drum sound: tune the six voices, choke, pump, levels against the line | the user likes the kit by ear |
 | 3 (done) | Euclid and squeeze: lane lengths, protected parts (the kick is, at first), musical rules | 20 squeezes in a row stay musical and all undo |
 | 4 (built) | Patterns and link: A to D, copy, URL format with version number, damaged links handled. Checked in Chrome and in WebKit; Firefox still to do | a link opens the same on Chrome, Safari and Firefox |
-| 5 (built, waits for real phones) | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
+| 5 (built, first iPhone checks fine, Android to do) | Phone: 8 steps at a time, touch targets of 44 px, silent-switch and background behaviour | played for real on an iPhone and an Android |
 | 6 (built, waits for real gear) | WAV export, gamepad, MIDI clock out | the WAV is identical to the offline render of the test |
 | 7 (built, waits for the user's ear) | Release: 12 starter patterns, README with GIFs, share image, Pages | live |
 
@@ -125,6 +125,9 @@ The piece is text after the `#`: version, tempo, scale, pattern, controls, then 
   to resume, then to restart. If the clock stands still for 1.5 s, it says so and the next Play builds a new sound.
 - Whether it goes on playing in the background is the phone's choice. The screen stays on while it plays.
 - Four seconds after Stop the audio thread sleeps.
+
+**2026-12-26, iPhone:** the user reports that the silent switch, another app and the lock screen are all fine (1 and 2
+below). Not reported yet: a call, two minutes untouched, a loop by thumb, and any Android.
 
 By hand, on an iPhone and an Android, from the https address:
 
