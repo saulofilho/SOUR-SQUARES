@@ -3,7 +3,7 @@
 // phone (fingers, sound taken away), out (WAV, MIDI clock, controller). Then "long", alone: it plays for some minutes while
 // keys, squeezes, switches and window sizes change all the time, and reads Chrome's own dropout counter. Muted.
 // One part: node tools/browser.mjs keys. Only the long run: node tools/browser.mjs long 10.
-import { render, wav } from "../docs/js/render.js"; import { firstPiece } from "../docs/js/state.js";
+import { render, wav } from "../docs/js/render.js"; import { firstPiece } from "../docs/js/state.js"; import { freePorts } from "./ports.mjs";
 import { spawn } from "node:child_process"; import { mkdtempSync, readFileSync, rmSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 const PARTS = ["keys", "links", "phone", "out", "long"], part = PARTS.includes(process.argv[2]) ? process.argv[2] : null;
 if (!part){
@@ -11,7 +11,7 @@ if (!part){
   const codes = await Promise.all(PARTS.slice(0, 4).map(n => go(n))); codes.push(await go("long", process.argv[2] ?? "10"));
   process.exit(codes.some(Boolean) ? 1 : 0);
 }
-const minutes = +(process.argv[3] ?? 10), port = 9520 + PARTS.indexOf(part)*2, web = port + 1, dir = mkdtempSync(join(tmpdir(), "sour-")), root = new URL("../docs/", import.meta.url).pathname;
+const minutes = +(process.argv[3] ?? 10), [port, web] = await freePorts(2), dir = mkdtempSync(join(tmpdir(), "sour-")), root = new URL("../docs/", import.meta.url).pathname;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const server = spawn("python3", ["-m", "http.server", String(web), "--bind", "127.0.0.1", "--directory", root], {stdio:"ignore"});
 const chrome = spawn(process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--no-first-run", `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, "about:blank"], {stdio:"ignore"});
@@ -58,7 +58,7 @@ try {
   await key("d"); await keys(["ArrowDown", "ArrowDown", "ArrowDown", ",", ",", ","]); ok(await run(P0 + ".len[3] === 13 && document.getElementById('len-hat').value === '13'"), ", makes the hat 13 steps long");
   await run("document.querySelector('[data-grid=drums][data-x=\"15\"][data-y=\"3\"]').click()"); ok(await run(P0 + ".len[3] === 16"), "pressing outside the lane makes it reach there");
   await key("l"); await key("p"); const line0 = await run(`JSON.stringify(${P0}.line)`), all0 = await run(piece); for (let i = 0; i < 20; i++) await key("m");
-  ok(await run(`JSON.stringify(${P0}.line)`) === line0 && await run(piece) !== all0, "P protects the line through 20 squeezes"); ok(await run("document.querySelectorAll('.new').length > 0"), "the page marks what changed");
+  ok(await run(`JSON.stringify(${P0}.line)`) === line0 && await run(piece) !== all0, "P protects the line through 20 squeezes"); ok(await run("document.querySelectorAll('.new').length > 0"), "the page marks what changed"); await key("z"); ok(await run("document.querySelectorAll('.new').length === 0"), "and undo takes the marks away at once"); await key("z", 8);
   for (let i = 0; i < 20; i++) await key("z"); ok(await run(piece) === all0, "Z undoes all 20"); await key("p");
   const ring0 = await run(piece); await run("(() => { const t = document.getElementById('et'); t.value = '0'; t.dispatchEvent(new Event('change')); })()"); ok(await run(piece) === ring0 && await run("document.getElementById('ek').value === '4'"), "choosing a ring target writes nothing and shows its hits");
   await key("k"); const cut = await run("sour.store.piece.k.cut"); await keys(["ArrowUp", "ArrowUp", "ArrowUp"]);

@@ -1,6 +1,7 @@
 // node tools/shots.mjs: the pictures of the README and the share image, taken from the page itself. Needs Chrome and ffmpeg.
 import { execFileSync, spawn } from "node:child_process"; import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
-const port = 9540, web = 9541, dir = mkdtempSync(join(tmpdir(), "sour-")), root = new URL("../docs/", import.meta.url).pathname, img = root + "img/"; mkdirSync(img, {recursive:true});
+import { freePorts } from "./ports.mjs";
+const [port, web] = await freePorts(2), dir = mkdtempSync(join(tmpdir(), "sour-")), root = new URL("../docs/", import.meta.url).pathname, img = root + "img/"; mkdirSync(img, {recursive:true});
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const server = spawn("python3", ["-m", "http.server", String(web), "--bind", "127.0.0.1", "--directory", root], {stdio:"ignore"});
 const chrome = spawn(process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--no-first-run", "--hide-scrollbars", `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, "about:blank"], {stdio:"ignore"});

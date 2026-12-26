@@ -1,7 +1,7 @@
 // The same links in WebKit, the engine of Safari: swift tools/webkit.swift (macOS). Silent: what it plays goes through a gain of 0.
 import AppKit
 import WebKit
-let port = 9519, root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("docs").path
+let port = Int.random(in: 20000...45000), root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("docs").path
 let server = Process(); server.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
 server.arguments = ["-m", "http.server", "\(port)", "--bind", "127.0.0.1", "--directory", root]; server.standardError = FileHandle.nullDevice; server.standardOutput = FileHandle.nullDevice
 try! server.run()

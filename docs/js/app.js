@@ -100,10 +100,11 @@ function squeezeIt(){
   showNew(done);
 }
 let newOnes = [], newTimer;
-function showNew(done){  // mark what the lemon touched, for a moment
-  clearTimeout(newTimer); newOnes.forEach(b => b.classList.remove("new"));
+function forgetNew(){ clearTimeout(newTimer); newOnes.forEach(b => b.classList.remove("new")); newOnes = []; }
+function showNew(done){  // mark what the lemon touched, for a moment or until anything else changes
+  forgetNew();
   newOnes = done.map(c => { const s = now().line[c.x]; return c.part === "line" ? lineBtns[c.x][s.d] : drumBtns[LANES.indexOf(c.part)][c.x]; });
-  newOnes.forEach(b => b.classList.add("new")); newTimer = setTimeout(() => showNew([]), 1400);
+  newOnes.forEach(b => b.classList.add("new")); newTimer = setTimeout(forgetNew, 1400);
 }
 function tempo(v, tag){ v = clamp(Math.round(v) || store.piece.bpm, 60, 180); edit("tempo", p => p.bpm = v, tag); $("bpm").value = v; say(`${v} bpm.`); }
 function toggleMute(k){ mute[k] = !mute[k]; if (sound.node) sound.mute(mute); draw(); say(`${LANES[k]} ${mute[k] ? "muted" : "back"}.`); }
@@ -195,6 +196,7 @@ $("et").onchange = () => {  // a new target starts from what it has now; nothing
 
 /* ---------- drawing ---------- */
 function draw(){
+  forgetNew();
   const {piece} = store, p = now();
   lineBtns.forEach((c, x) => c.forEach((b, d) => {
     const s = p.line[x], on = !!s.g && s.d === d;
